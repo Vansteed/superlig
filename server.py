@@ -38,19 +38,48 @@ _cache: dict[str, tuple[float, object]] = {}
 _lock = threading.Lock()
 
 
-def _session():
-    """Her iş parçacığı için bir curl_cffi oturumu (WAF'ı geçen tarayıcı taklidi)."""
+PROFILES = ["safari184", "safari180", "chrome", "chrome136", "chrome133a", "firefox135"]
+_profile = {"name": "safari184"}
+
+
+def _session(name: str):
+    """Her iş parçacığı için, seçilen tarayıcı taklidiyle bir curl_cffi oturumu."""
     s = getattr(_tls, "session", None)
-    if s is None:
+    if s is None or getattr(_tls, "profile", None) != name:
         s = creq.Session(
-            impersonate="safari184",
+            impersonate=name,
             headers={
                 "Origin": "https://www.sofascore.com",
                 "Referer": "https://www.sofascore.com/",
+                "Accept-Language": "tr-TR,tr;q=0.9,en;q=0.8",
             },
         )
         _tls.session = s
+        _tls.profile = name
     return s
+
+
+def _get(url: str, params=None, timeout: float = 25.0):
+    """Sofascore'a istek at. 403 'challenge' gelirse farklı tarayıcı taklitlerini dener
+    (bazı sunucu IP'lerinde bir profil engellenirken diğeri geçebiliyor) ve çalışanı hatırlar."""
+    current = _profile["name"]
+    order = [current] + [p for p in PROFILES if p != current]
+    last = None
+    for name in order:
+        try:
+            r = _session(name).get(url, params=params, timeout=timeout)
+        except Exception as exc:
+            last = exc
+            continue
+        last = r
+        challenged = r.status_code == 403 and b"challenge" in (r.content or b"")[:200]
+        if not challenged:
+            if name != current:
+                _profile["name"] = name
+            return r
+    if isinstance(last, Exception):
+        raise last
+    return last
 
 
 def _ttl(path: str) -> int:
@@ -130,7 +159,7 @@ def _proxy(subpath: str) -> Response:
         return _json_response(cached, 200, "public, max-age=" + str(ttl))
 
     try:
-        r = _session().get(f"{BASE_URL}/{subpath}", params=params or None, timeout=25)
+        r = _get(f"{BASE_URL}/{subpath}", params=params or None, timeout=25)
     except Exception as exc:  # ağ hatası
         if cached is not None:
             return _json_response(cached, 200, "public, max-age=30")
@@ -172,7 +201,7 @@ def _image(kind: str, ident: int) -> Response:
     if cached is None or age > 86400:
         r = None
         try:
-            r = _session().get(f"{IMAGE_BASE_URL}/{kind}/{ident}/image", timeout=20)
+            r = _get(f"{IMAGE_BASE_URL}/{kind}/{ident}/image", timeout=20)
         except Exception:
             r = None
         if r is not None and r.status_code == 200 and r.content:
