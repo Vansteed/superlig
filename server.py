@@ -1,0 +1,201 @@
+"""Süper Lig Canlı — Sofascore proxy (tek dosyalık, veritabanı/Redis gerektirmez).
+
+Uçlar:
+  GET /                                                    -> index.html
+  GET /sofa/<yol>                                           -> Sofascore JSON proxy (site içi kısayol)
+  GET /api/v1/sofascore/proxy/<yol>                         -> Sofascore JSON proxy (Cloudflare Worker bunu kullanır)
+  GET /sofa-img/<tür>/<id>/                                 -> takım/oyuncu/lig görseli (site içi kısayol)
+  GET /api/v1/sofascore/image/<tür>/<id>/                   -> görsel proxy
+  GET /healthz                                              -> {"status":"ok"} (uyanık tutma pingi)
+
+Çalıştırma (yerel test):  python server.py   (port 7860)
+Üretim:                   gunicorn -w 1 --threads 4 --timeout 60 -b 0.0.0.0:$PORT server:app
+"""
+
+from __future__ import annotations
+
+import gzip
+import json
+import os
+import re
+import threading
+import time
+
+from curl_cffi import requests as creq
+from flask import Flask, Response, request, send_from_directory
+
+BASE_URL = "https://www.sofascore.com/api/v1"
+IMAGE_BASE_URL = "https://api.sofascore.app/api/v1"
+SAFE_PATH = re.compile(r"^[A-Za-z0-9_\-]+(?:/[A-Za-z0-9_\-]+)*$")
+IMAGE_KINDS = {"team", "player", "unique-tournament", "manager", "referee"}
+STALE_SECONDS = 6 * 3600
+MAX_CACHE_ENTRIES = 600
+
+app = Flask(__name__)
+
+_tls = threading.local()
+_cache: dict[str, tuple[float, object]] = {}
+_lock = threading.Lock()
+
+
+def _session():
+    """Her iş parçacığı için bir curl_cffi oturumu (WAF'ı geçen tarayıcı taklidi)."""
+    s = getattr(_tls, "session", None)
+    if s is None:
+        s = creq.Session(
+            impersonate="safari184",
+            headers={
+                "Origin": "https://www.sofascore.com",
+                "Referer": "https://www.sofascore.com/",
+            },
+        )
+        _tls.session = s
+    return s
+
+
+def _ttl(path: str) -> int:
+    if path == "sport/football/events/live":
+        return 10
+    if "/events/" in path:
+        return 30
+    if path.endswith("/seasons") or "/standings/" in path or "/top-players/" in path:
+        return 600
+    if path.startswith("event/"):
+        return 30
+    return 60
+
+
+def _cache_get(key: str):
+    with _lock:
+        entry = _cache.get(key)
+    if not entry:
+        return None, 1e9
+    return entry[1], time.time() - entry[0]
+
+
+def _cache_set(key: str, value) -> None:
+    with _lock:
+        if len(_cache) >= MAX_CACHE_ENTRIES:
+            now = time.time()
+            for k in list(_cache.keys()):
+                if now - _cache[k][0] > STALE_SECONDS:
+                    _cache.pop(k, None)
+            if len(_cache) >= MAX_CACHE_ENTRIES:
+                oldest = sorted(_cache.items(), key=lambda kv: kv[1][0])[:100]
+                for k, _ in oldest:
+                    _cache.pop(k, None)
+        _cache[key] = (time.time(), value)
+
+
+def _respond(body: bytes, status: int, ctype: str, cache_control: str) -> Response:
+    headers = {
+        "Content-Type": ctype,
+        "Cache-Control": cache_control,
+        "Access-Control-Allow-Origin": "*",
+    }
+    if len(body) > 1024 and "gzip" in request.headers.get("Accept-Encoding", "").lower():
+        body = gzip.compress(body, compresslevel=6)
+        headers["Content-Encoding"] = "gzip"
+        headers["Vary"] = "Accept-Encoding"
+    return Response(body, status=status, headers=headers)
+
+
+def _json_response(obj, status: int = 200, cache_control: str = "no-store") -> Response:
+    body = json.dumps(obj, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    return _respond(body, status, "application/json; charset=utf-8", cache_control)
+
+
+@app.get("/healthz")
+def healthz():
+    return _json_response({"status": "ok", "time": int(time.time())})
+
+
+@app.get("/favicon.ico")
+def favicon():
+    return Response(status=204)
+
+
+def _proxy(subpath: str) -> Response:
+    subpath = subpath.strip("/")
+    if not SAFE_PATH.match(subpath):
+        return _json_response({"error": {"code": "invalid_path", "message": "Geçersiz yol"}}, 404)
+
+    params = {k: v for k, v in request.args.items() if k != "_"}
+    qs = "&".join(f"{k}={v}" for k, v in sorted(params.items()))
+    key = "json:" + subpath + ("?" + qs if qs else "")
+    ttl = _ttl(subpath)
+
+    cached, age = _cache_get(key)
+    if cached is not None and age < ttl:
+        return _json_response(cached, 200, "public, max-age=" + str(ttl))
+
+    try:
+        r = _session().get(f"{BASE_URL}/{subpath}", params=params or None, timeout=25)
+    except Exception as exc:  # ağ hatası
+        if cached is not None:
+            return _json_response(cached, 200, "public, max-age=30")
+        return _json_response(
+            {"error": {"code": "upstream_unreachable", "message": str(exc)[:200]}}, 502
+        )
+
+    if r.status_code == 200:
+        try:
+            data = r.json()
+        except Exception:
+            data = None
+        if data is not None:
+            _cache_set(key, data)
+            return _json_response(data, 200, "public, max-age=" + str(ttl))
+
+    # Sofascore hata verdi (örn. geçici 404/403/5xx): elimizde eski iyi yanıt varsa onu döndür.
+    if cached is not None:
+        return _json_response(cached, 200, "public, max-age=30")
+    return _respond(
+        r.content if r.content else b'{"error":{"code":"upstream_error"}}',
+        r.status_code,
+        "application/json; charset=utf-8",
+        "no-store",
+    )
+
+
+@app.get("/api/v1/sofascore/proxy/<path:subpath>")
+@app.get("/sofa/<path:subpath>")
+def proxy_view(subpath: str):
+    return _proxy(subpath)
+
+
+def _image(kind: str, ident: int) -> Response:
+    if kind not in IMAGE_KINDS:
+        return Response("Not Found", status=404)
+    key = f"img:{kind}:{ident}"
+    cached, age = _cache_get(key)
+    if cached is None or age > 86400:
+        r = None
+        try:
+            r = _session().get(f"{IMAGE_BASE_URL}/{kind}/{ident}/image", timeout=20)
+        except Exception:
+            r = None
+        if r is not None and r.status_code == 200 and r.content:
+            cached = (r.content, r.headers.get("content-type", "image/png").split(";")[0])
+            _cache_set(key, cached)
+        elif cached is None:
+            return Response("Not Found", status=404)
+    body, ctype = cached  # type: ignore[misc]
+    return _respond(body, 200, ctype, "public, max-age=86400")
+
+
+@app.get("/api/v1/sofascore/image/<kind>/<int:ident>/")
+@app.get("/sofa-img/<kind>/<int:ident>/")
+def image_view(kind: str, ident: int):
+    return _image(kind, ident)
+
+
+@app.get("/")
+@app.get("/index.html")
+def index_view():
+    return send_from_directory(app.root_path, "index.html", max_age=0)
+
+
+if __name__ == "__main__":
+    port = int(os.environ.get("PORT", "7860"))
+    app.run(host="0.0.0.0", port=port, threaded=True)
