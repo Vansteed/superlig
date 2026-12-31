@@ -62,8 +62,8 @@ nav div.on{color:var(--ink);border-bottom-color:var(--gold);background:linear-gr
 .tm.fa,.t .n.fa{color:var(--gold)}
 
 /* ---------- logo chip (görsel + baş harf yedeği) ---------- */
-.lgb{position:relative;display:inline-flex;align-items:center;justify-content:center;flex:none;vertical-align:middle;border-radius:50%;background:var(--chip);box-shadow:0 1px 2px rgba(0,0,0,.35),inset 0 0 0 1px rgba(0,0,0,.10);overflow:hidden}
-.lg{display:block;width:100%;height:100%;padding:11%;object-fit:contain;flex:none}
+.lgb{position:relative;display:inline-flex;align-items:center;justify-content:center;flex:none;vertical-align:middle;border-radius:50%;background:transparent;overflow:hidden}
+.lg{display:block;width:100%;height:100%;object-fit:contain;flex:none}
 .lgt{display:none;position:absolute;left:0;top:0;right:0;bottom:0;align-items:center;justify-content:center;font-size:calc(var(--z,16px) * .40);font-weight:700;letter-spacing:-.2px;color:var(--t,#fff);line-height:1;text-transform:uppercase}
 .lgb.err{background:var(--c,#2e5040);box-shadow:inset 0 0 0 1px rgba(255,255,255,.18)}
 .lgb.err .lg{display:none}
@@ -141,6 +141,39 @@ nav div.on{color:var(--ink);border-bottom-color:var(--gold);background:linear-gr
 .pr{display:block;margin:3px auto 7px;width:224px;max-width:100%}
 .pr .ph{fill:#3b9eff}.pr .pa{fill:#2fd17a}.pr .pm{fill:var(--line)}
 .pr text{fill:var(--mute);font-size:8px;font-family:inherit;font-weight:600}
+/* ---------- kadro (saha dizilişi) ---------- */
+.pt-hd{display:flex;justify-content:space-between;align-items:center;gap:6px;padding:6px 8px 4px;font-size:10px;font-weight:700}
+.pt-hd .ht,.pt-hd .at{display:flex;align-items:center;gap:4px;min-width:0;white-space:nowrap}
+.pt-hd .ht{color:#4aa7ff}.pt-hd .at{color:#37d685}
+.pt-hd b{overflow:hidden;text-overflow:ellipsis;font-weight:700}
+.pt-hd em{font-style:normal;font-weight:600;color:var(--mute);font-size:9px;letter-spacing:.2px;flex:none}
+.pt-hd i{flex:none;width:7px;height:7px;border-radius:2px;display:inline-block}
+.pt-hd .ht i{background:#3b9eff}.pt-hd .at i{background:#2fd17a}
+.pt-hd .lgb{flex:none}
+.pitch{position:relative;width:calc(100% - 16px);margin:2px 8px 7px;border-radius:9px;overflow:hidden;background:repeating-linear-gradient(180deg,rgba(255,255,255,.028) 0 28px,rgba(0,0,0,.07) 28px 56px),linear-gradient(180deg,rgba(59,158,255,.11),rgba(10,25,18,0) 36%,rgba(10,25,18,0) 64%,rgba(47,209,122,.11)),radial-gradient(120% 80% at 50% 50%,#15271f 0,#0b1813 78%);box-shadow:inset 0 0 0 1px rgba(255,255,255,.07)}
+.pitch svg.ptl{position:absolute;left:0;top:0;width:100%;height:100%;display:block;pointer-events:none}
+.pl{position:absolute;margin-top:-14px;text-align:center;z-index:1}
+.pph{position:relative;display:block;width:28px;margin:0 auto}
+.pimgw{position:relative;display:block;width:28px;height:28px;border-radius:50%;background:#eef2ee;box-shadow:0 1px 3px rgba(0,0,0,.5),0 0 0 1.5px rgba(255,255,255,.18)}
+.pimgw img{display:block;width:100%;height:100%;border-radius:50%;object-fit:cover;background:#eef2ee}
+.pini{display:none;position:absolute;left:0;top:0;right:0;bottom:0;align-items:center;justify-content:center;border-radius:50%;background:#2e5040;color:#fff;font-size:9.5px;font-weight:700;letter-spacing:-.2px;overflow:hidden}
+.pimgw.err img{display:none}.pimgw.err .pini{display:flex}
+.prt{position:absolute;left:50%;bottom:-5px;transform:translateX(-50%);min-width:16px;padding:0 3px;border-radius:3px;font-size:7px;line-height:11px;font-weight:800;color:#fff;text-align:center;letter-spacing:-.1px;box-shadow:0 0 0 1.5px #0d1a15,0 1px 2px rgba(0,0,0,.5);font-variant-numeric:tabular-nums;white-space:nowrap;z-index:2}
+.prt.r8{background:#17924a}.prt.r7{background:#2fa04a}.prt.r6{background:#d98f1c}.prt.r5{background:#db6a1f}
+.pl .pln{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;margin-top:8px;font-size:7.4px;line-height:1.15;font-weight:600;color:#f1f6f2;text-shadow:0 1px 2px rgba(0,0,0,.9);overflow:hidden;word-break:break-word}
+.pl .pln i{font-style:normal;font-weight:700;opacity:.72;margin-right:1px}
+.subh{display:flex;align-items:center;gap:5px;padding:5px 8px;background:var(--bgT);border-bottom:1px solid var(--line);font-size:10.5px;font-weight:700}
+.subh .lgb{flex:none}
+.subh.h{color:#4aa7ff}.subh.a{color:#37d685}
+.subh em{font-style:normal;font-weight:600;color:var(--mute);font-size:9px;margin-left:auto;text-transform:uppercase;letter-spacing:.4px}
+.sb{display:flex;align-items:center;gap:6px;padding:3px 8px;border-bottom:1px solid var(--line);font-size:11.5px;font-weight:600;line-height:1.2}
+.sb .pimgw{width:22px;height:22px;flex:none;margin:0;box-shadow:0 1px 2px rgba(0,0,0,.45),0 0 0 1px rgba(255,255,255,.14)}
+.sb .pimgw .pini{font-size:8px}
+.sb .sb-n{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sb .sb-n i{font-style:normal;color:var(--mute);font-weight:700;margin-right:4px;font-variant-numeric:tabular-nums;font-size:10px}
+.sb .prt{position:static;transform:none;box-shadow:none;flex:none;font-size:8px;line-height:13px;padding:0 5px;min-width:19px;border-radius:4px}
+#app.lt .pt-hd .ht,#app.lt .subh.h{color:#1573d4}
+#app.lt .pt-hd .at,#app.lt .subh.a{color:#0f9a55}
 .cmt{display:flex;gap:4px;padding:5px 8px;border-bottom:1px solid var(--line);font-size:11.5px;line-height:1.35}
 .cmt .mn{flex:none;width:30px;color:var(--gold);font-weight:700;font-size:10px;font-variant-numeric:tabular-nums;padding-top:1px}
 .cmt .tx{flex:1;min-width:0;word-wrap:break-word}
@@ -187,7 +220,6 @@ footer .rt{text-align:right}
 #app.lt .sk{background:linear-gradient(90deg,var(--sk1) 0,var(--sk2) 50%,var(--sk1) 100%);background-size:200% 100%}
 #app.lt .ph .bg{fill:#cfdccd}#app.lt .ph .fg{fill:#8aa093}
 #app.lt .dh .st{background:#ffffff}
-#app.lt .lgb{box-shadow:0 1px 2px rgba(0,0,0,.18),inset 0 0 0 1px rgba(0,0,0,.10)}
 #app.lt .lgh{border-bottom-color:rgba(168,109,0,.45)}
 #app.lt .bar .bh{background:linear-gradient(90deg,#1565c0,#2b8fe8)}
 #app.lt .bar .ba{background:linear-gradient(90deg,#22b866,#0e8a4a)}
@@ -668,22 +700,129 @@ function pressureHTML(m) {
   svg += tl + '</svg>';
   return '<div class="sec">Baskı grafiği</div><div class="lgd"><span class="h"><i></i>' + esc(m.h) + '</span><span class="a">' + esc(m.a) + '<i></i></span></div>' + svg;
 }
+/* ---------- kadro: saha dizilişi + oyuncu görselleri ---------- */
+window.plErr = function (img) {
+  var fb = img.getAttribute('data-fb');
+  if (fb && !img.getAttribute('data-e')) { img.setAttribute('data-e', '1'); img.src = fb; return; }
+  var w = img.parentNode;
+  if (w && w.className && !/(^| )err( |$)/.test(w.className)) w.className += ' err';
+};
+function pIni(name) {
+  var w = String(name || '').replace(/[.\-']/g, ' ').split(/\s+/).filter(Boolean), s = '', i;
+  for (i = 0; i < w.length && s.length < 2; i++) s += w[i].charAt(0);
+  return (s || '?').toUpperCase();
+}
+function pRating(r) {
+  if (r == null || r === '' || isNaN(+r)) return '';
+  var v = Math.round(+r * 10) / 10;
+  var cls = v >= 8 ? 'r8' : v >= 7 ? 'r7' : v >= 6.5 ? 'r6' : 'r5';
+  return '<b class="prt ' + cls + '">' + v.toFixed(1) + '</b>';
+}
+function playerImg(id, name, z) {
+  var ini = '<b class="pini">' + esc(pIni(name)) + '</b>';
+  if (!id) return '<span class="pimgw err" style="width:' + z + 'px;height:' + z + 'px">' + ini + '</span>';
+  var fb = (LOCAL ? SOFA_LOCAL + 'image/player/' : '/sofa-img/player/') + id + '/';
+  return '<span class="pimgw" style="width:' + z + 'px;height:' + z + 'px">' + ini +
+    '<img src="' + esc(IMG_DIRECT + 'player/' + id + '/image') + '" width="' + z + '" height="' + z + '" alt="" decoding="async" referrerpolicy="no-referrer" data-fb="' + esc(fb) + '" onerror="plErr(this)">' +
+    '</span>';
+}
+function plInfo(x) {
+  var p = x.player || {}, st = x.statistics || {};
+  return {
+    id: p.id,
+    name: p.shortName || p.name || '',
+    num: x.shirtNumber != null ? x.shirtNumber : (x.jerseyNumber != null ? x.jerseyNumber : (p.jerseyNumber != null ? p.jerseyNumber : '')),
+    rating: st.rating != null ? st.rating : null,
+    pos: String(x.position || p.position || '').charAt(0).toUpperCase()
+  };
+}
+function plNode(x, leftPct, topPct, w) {
+  var q = plInfo(x);
+  return '<div class="pl" style="left:' + leftPct.toFixed(2) + '%;top:' + topPct.toFixed(2) + '%;width:' + w + 'px;margin-left:' + (-w / 2) + 'px">' +
+    '<span class="pph">' + playerImg(q.id, q.name, 28) + pRating(q.rating) + '</span>' +
+    '<span class="pln">' + (q.num !== '' ? '<i>' + esc(q.num) + '</i>' : '') + esc(q.name) + '</span></div>';
+}
+function pitchLines(H) {
+  var w = 224, m = 6, half = H / 2, paW = 118, paX = (w - paW) / 2, paD = 74, gaW = 54, gaX = (w - gaW) / 2, gaD = 30, r = 28, spot = 17;
+  var s = ' stroke="#ffffff" stroke-opacity=".26" stroke-width=".8" fill="none"';
+  var o = '<svg class="ptl" viewBox="0 0 ' + w + ' ' + H + '" xmlns="http://www.w3.org/2000/svg">';
+  o += '<rect x="' + m + '" y="' + m + '" width="' + (w - 2 * m) + '" height="' + (H - 2 * m) + '" rx="1"' + s + '/>';
+  o += '<line x1="' + m + '" y1="' + half + '" x2="' + (w - m) + '" y2="' + half + '"' + s + '/>';
+  o += '<circle cx="112" cy="' + half + '" r="28"' + s + '/><circle cx="112" cy="' + half + '" r="1.4" fill="#ffffff" fill-opacity=".42"/>';
+  // üst ceza sahası
+  o += '<rect x="' + paX + '" y="' + m + '" width="' + paW + '" height="' + paD + '"' + s + '/>';
+  o += '<rect x="' + gaX + '" y="' + m + '" width="' + gaW + '" height="' + gaD + '"' + s + '/>';
+  o += '<circle cx="112" cy="' + (m + paD - spot) + '" r="1.2" fill="#ffffff" fill-opacity=".42"/>';
+  var dy = r * r - spot * spot, dx = Math.sqrt(dy).toFixed(1), by = m + paD;
+  o += '<path d="M ' + (112 - dx) + ' ' + by + ' A ' + r + ' ' + r + ' 0 0 0 ' + (112 + (+dx)) + ' ' + by + '"' + s + '/>';
+  // alt ceza sahası
+  var yb = H - m - paD;
+  o += '<rect x="' + paX + '" y="' + yb + '" width="' + paW + '" height="' + paD + '"' + s + '/>';
+  o += '<rect x="' + gaX + '" y="' + (H - m - gaD) + '" width="' + gaW + '" height="' + gaD + '"' + s + '/>';
+  o += '<circle cx="112" cy="' + (H - m - paD + spot) + '" r="1.2" fill="#ffffff" fill-opacity=".42"/>';
+  var ty = H - m - paD;
+  o += '<path d="M ' + (112 - dx) + ' ' + ty + ' A ' + r + ' ' + r + ' 0 0 1 ' + (112 + (+dx)) + ' ' + ty + '"' + s + '/>';
+  // köşe yayları
+  o += '<path d="M 6 14 A 8 8 0 0 0 14 6 M 210 6 A 8 8 0 0 0 218 14 M 14 ' + (H - 6) + ' A 8 8 0 0 0 6 ' + (H - 14) + ' M 218 ' + (H - 14) + ' A 8 8 0 0 0 210 ' + (H - 6) + '"' + s + '/>';
+  return o + '</svg>';
+}
 function lineupHTML(m) {
   var lu = detail && detail.lineups;
   if (!lu || !lu.home || !lu.away) return '';
-  var h = lu.home, a = lu.away;
-  function nm(p) { return (p.player && (p.player.shortName || p.player.name)) || ''; }
-  function num(p) { return p.shirtNumber != null ? p.shirtNumber : (p.jerseyNumber != null ? p.jerseyNumber : ''); }
-  function split(x) { var all = x.players || [], st = [], sb = [], j; for (j = 0; j < all.length; j++) (all[j].substitute ? sb : st).push(all[j]); return [st, sb]; }
-  function rowsOf(hs, as) {
-    var rows = '', n = Math.max(hs.length, as.length), i;
-    for (i = 0; i < n; i++) rows += '<div class="ev"><span class="x h">' + (hs[i] ? esc(nm(hs[i])) + ' ' + esc(num(hs[i])) : '') + '</span><span class="mn"></span><span class="x">' + (as[i] ? esc(num(as[i])) + ' ' + esc(nm(as[i])) : '') + '</span></div>';
-    return rows;
+  function prep(team) {
+    var all = team.players || [], st = [], sb = [], gk = [], out = [], rows = [], i, x, q, off = 0;
+    for (i = 0; i < all.length; i++) (all[i].substitute ? sb : st).push(all[i]);
+    for (i = 0; i < st.length; i++) { x = st[i]; q = plInfo(x); if (q.pos === 'G') gk.push(x); else out.push(x); }
+    if (!gk.length && out.length) gk.push(out.shift());
+    var digits = String(team.formation || '').split('-').map(function (v) { return parseInt(v, 10) || 0; }).filter(function (v) { return v > 0; });
+    var total = digits.reduce(function (a, b) { return a + b; }, 0);
+    if (digits.length && total === out.length && gk.length === 1) {
+      for (i = 0; i < digits.length; i++) { rows.push(out.slice(off, off + digits[i])); off += digits[i]; }
+    } else {
+      var grp = { D: [], M: [], F: [] }, other = [];
+      for (i = 0; i < out.length; i++) { x = out[i]; q = plInfo(x); (grp[q.pos] || other).push(x); }
+      if (other.length) grp.M = grp.M.concat(other);
+      rows = [grp.D, grp.M, grp.F].filter(function (a) { return a.length; });
+    }
+    return { gk: gk[0] || st[0] || null, rows: rows, subs: sb, formation: team.formation || '', n: st.length };
   }
-  var hh = split(h), aa = split(a);
-  if (!hh[0].length && !aa[0].length) return '';
-  var out = '<div class="sec">Kadrolar' + (h.formation ? ' • ' + esc(h.formation) : '') + (a.formation ? ' / ' + esc(a.formation) : '') + '</div>' + rowsOf(hh[0], aa[0]);
-  if (hh[1].length || aa[1].length) out += '<div class="sec">Yedekler</div>' + rowsOf(hh[1], aa[1]);
+  var h = prep(lu.home), a = prep(lu.away);
+  if (!h.gk && !a.gk) return '';
+  var maxR = Math.max(h.rows.length, a.rows.length, 2);
+  var halfH = 136 + (maxR - 1) * 54, Ht = halfH * 2, svgP = '';
+  function drawTeam(t, side) {
+    var out = '', i, j, row, n, xPct, y, step, W;
+    if (t.gk) out += plNode(t.gk, 50, (side === 'h' ? 28 : Ht - 28) / Ht * 100, 44);
+    n = t.rows.length;
+    step = n > 1 ? (halfH - 46 - 86) / (n - 1) : 0;
+    for (i = 0; i < n; i++) {
+      row = t.rows[i];
+      y = 86 + i * step; if (side === 'a') y = Ht - y;
+      W = row.length >= 5 ? 40 : 44;
+      for (j = 0; j < row.length; j++) {
+        xPct = (j + 1) / (row.length + 1) * 100;
+        out += plNode(row[j], xPct, y / Ht * 100, W);
+      }
+    }
+    return out;
+  }
+  svgP = pitchLines(Ht) + drawTeam(h, 'h') + drawTeam(a, 'a');
+  function subHTML(t, side, team, logoUrl, code) {
+    if (!t.subs.length) return '';
+    var o = '<div class="subh ' + side + '">' + logo(logoUrl, 14, code, team, '') + '<b>' + esc(team) + '</b><em>' + t.subs.length + ' yedek</em></div>', i, q;
+    for (i = 0; i < t.subs.length; i++) {
+      q = plInfo(t.subs[i]);
+      o += '<div class="sb">' + playerImg(q.id, q.name, 22) + '<span class="sb-n">' + (q.num !== '' ? '<i>' + esc(q.num) + '</i>' : '') + esc(q.name) + '</span>' + pRating(q.rating) + '</div>';
+    }
+    return o;
+  }
+  var hf = esc(h.formation), af = esc(a.formation);
+  var out = '<div class="sec">Kadrolar' + (lu.confirmed === false ? ' • Muhtemel' : '') + '</div>' +
+    '<div class="pt-hd"><span class="ht"><i></i>' + logo(m.hl, 14, m.ha, m.h, m.hc) + '<b>' + esc(m.h) + '</b>' + (hf ? '<em>' + hf + '</em>' : '') + '</span>' +
+    '<span class="at">' + (af ? '<em>' + af + '</em>' : '') + '<b>' + esc(m.a) + '</b>' + logo(m.al, 14, m.aa, m.a, m.ac) + '<i></i></span></div>' +
+    '<div class="pitch" style="aspect-ratio:224/' + Ht + '">' + svgP + '</div>';
+  var subs = subHTML(h, 'h', m.h, m.hl, m.ha) + subHTML(a, 'a', m.a, m.al, m.aa);
+  if (subs) out += '<div class="sec">Yedekler</div>' + subs;
   return out;
 }
 function commentaryHTML() {
