@@ -132,11 +132,14 @@ nav div.on{color:var(--ink);border-bottom-color:var(--gold);background:linear-gr
 .st-v i{font-style:normal;font-size:9px;font-weight:600;color:var(--dim);text-transform:uppercase;letter-spacing:.4px}
 .bar{display:flex;gap:2px;height:5px;margin-top:4px;border-radius:99px;overflow:hidden;background:var(--track)}
 .bar b{display:block;height:100%;border-radius:99px}
-.bar .bh{background:linear-gradient(90deg,var(--gold2),#ffe07a)}.bar .ba{background:linear-gradient(90deg,#4aa8f0,#8fd0ff)}
-.lgd{display:flex;justify-content:space-between;padding:5px 8px 0;font-size:10px;font-weight:700}
-.lgd .a{color:#5fb8ff}.lgd .h{color:var(--gold)}
+.bar .bh{background:linear-gradient(90deg,#1f7fe6,#5ab0ff)}.bar .ba{background:linear-gradient(90deg,#57e39a,#17a45c)}
+.lgd{display:flex;justify-content:space-between;align-items:center;padding:6px 8px 0;font-size:10px;font-weight:700;gap:8px}
+.lgd span{display:flex;align-items:center;gap:4px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lgd i{flex:none;display:inline-block;width:7px;height:7px;border-radius:2px}
+.lgd .h{color:#4aa7ff}.lgd .h i{background:#3b9eff}
+.lgd .a{color:#37d685}.lgd .a i{background:#2fd17a}
 .pr{display:block;margin:3px auto 7px;width:224px;max-width:100%}
-.pr .ph{fill:var(--gold)}.pr .pa{fill:#5fb8ff}.pr .pm{fill:var(--line)}
+.pr .ph{fill:#3b9eff}.pr .pa{fill:#2fd17a}.pr .pm{fill:var(--line)}
 .pr text{fill:var(--mute);font-size:8px;font-family:inherit;font-weight:600}
 .cmt{display:flex;gap:4px;padding:5px 8px;border-bottom:1px solid var(--line);font-size:11.5px;line-height:1.35}
 .cmt .mn{flex:none;width:30px;color:var(--gold);font-weight:700;font-size:10px;font-variant-numeric:tabular-nums;padding-top:1px}
@@ -186,7 +189,9 @@ footer .rt{text-align:right}
 #app.lt .dh .st{background:#ffffff}
 #app.lt .lgb{box-shadow:0 1px 2px rgba(0,0,0,.18),inset 0 0 0 1px rgba(0,0,0,.10)}
 #app.lt .lgh{border-bottom-color:rgba(168,109,0,.45)}
-#app.lt .bar .bh{background:linear-gradient(90deg,#c98a00,#f0b429)}
+#app.lt .bar .bh{background:linear-gradient(90deg,#1565c0,#2b8fe8)}
+#app.lt .bar .ba{background:linear-gradient(90deg,#22b866,#0e8a4a)}
+#app.lt .lgd .h{color:#1573d4}#app.lt .lgd .a{color:#0f9a55}
 #app.lt .m.live:not(.sel){background:linear-gradient(90deg,rgba(214,40,40,.07),transparent 55%)}
 
 /* ---------- dar ekran (<=200px) ---------- */
@@ -619,32 +624,49 @@ function curMatch() {
 function pressureHTML(m) {
   var gr = detail && detail.graph, pts = (gr && gr.graphPoints) || [], inc = (detail && detail.incidents) || [], i, x, h, v, mn, mx = 0, lastMin = 90, svg = '';
   if (pts.length < 5) return '<div class="sec">Baskı grafiği</div><div class="msg">Yeterli baskı verisi yok.</div>';
-  function lum(hx) { return 0.299 * parseInt(hx.substr(0, 2), 16) + 0.587 * parseInt(hx.substr(2, 2), 16) + 0.114 * parseInt(hx.substr(4, 2), 16); }
-  function col(hx, fb) { return (hx && /^[0-9a-f]{6}$/i.test(hx) && lum(hx) > 70) ? '#' + hx : fb; }
-  var cH = col(m.hc, '#ffc933'), cA = col(m.ac, '#5fb8ff');
-  if (cH === cA) cA = '#5fb8ff';
+  /* Üst (ev sahibi) mavi, alt (deplasman) yeşil — Sofascore baskı grafiği görünümü */
+  var cH = '#3b9eff', cA = '#2fd17a';
   for (i = 0; i < pts.length; i++) { v = Math.abs(pts[i].value || 0); if (v > mx) mx = v; if ((pts[i].minute || 0) > lastMin) lastMin = pts[i].minute; }
   if (!mx) mx = 1;
-  var N = Math.max(91, Math.ceil(lastMin) + 1), bw = 224 / N, k = 28 / mx, rw = Math.max(1, bw * 0.9);
-  svg = '<svg class="pr" viewBox="0 0 224 84" xmlns="http://www.w3.org/2000/svg">' +
-    '<rect x="0" y="0" width="224" height="76" rx="4" fill="#10211a"/>' +
-    '<line x1="' + (45 * bw).toFixed(1) + '" y1="0" x2="' + (45 * bw).toFixed(1) + '" y2="76" stroke="#2e4a3a" stroke-width="1" stroke-dasharray="2 2"/>' +
-    '<defs><clipPath id="pc"><rect x="0" y="0" width="224" height="84">' + (animDetail && !noMotion ? '<animate attributeName="width" from="0" to="224" dur="0.9s" fill="freeze"/>' : '') + '</rect></clipPath></defs><g clip-path="url(#pc)">';
+  var N = Math.max(91, Math.ceil(lastMin) + 1), bw = 224 / N, k = 28 / mx, rw = Math.max(1.2, bw * 0.86);
+  svg = '<svg class="pr" viewBox="0 0 224 89" xmlns="http://www.w3.org/2000/svg">' +
+    '<defs>' +
+      '<linearGradient id="pgH" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' + cH + '"/><stop offset="1" stop-color="' + cH + '" stop-opacity="0.68"/></linearGradient>' +
+      '<linearGradient id="pgA" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' + cA + '" stop-opacity="0.68"/><stop offset="1" stop-color="' + cA + '"/></linearGradient>' +
+      '<clipPath id="pbg"><rect x="0" y="0" width="224" height="78" rx="4"/></clipPath>' +
+      '<clipPath id="pc"><rect x="0" y="0" width="224" height="78">' + (animDetail && !noMotion ? '<animate attributeName="width" from="0" to="224" dur="0.9s" fill="freeze"/>' : '') + '</rect></clipPath>' +
+    '</defs>' +
+    '<g clip-path="url(#pbg)"><rect x="0" y="0" width="224" height="39" fill="#0d1e33"/><rect x="0" y="39" width="224" height="39" fill="#0c2217"/></g>';
+  /* 15 dakikalık ince ızgara çizgileri + 45. dakika (devre arası) kesikli çizgi */
+  for (i = 1; i < 6; i++) {
+    if (i === 3 || 15 * i >= N) continue;
+    x = (15 * i * bw).toFixed(1);
+    svg += '<line x1="' + x + '" y1="0" x2="' + x + '" y2="78" stroke="#ffffff" stroke-opacity="0.07" stroke-width="1"/>';
+  }
+  if (45 < N) svg += '<line x1="' + (45 * bw).toFixed(1) + '" y1="0" x2="' + (45 * bw).toFixed(1) + '" y2="78" stroke="#ffffff" stroke-opacity="0.22" stroke-width="1" stroke-dasharray="2 2"/>';
+  svg += '<g clip-path="url(#pc)">';
   for (i = 0; i < pts.length; i++) {
     v = pts[i].value || 0; mn = pts[i].minute; if (mn == null || mn < 0 || mn >= N) continue;
     x = (mn * bw).toFixed(2); h = Math.abs(v) * k; if (h < 0.5) continue;
-    if (v >= 0) svg += '<rect x="' + x + '" y="' + (38 - h).toFixed(1) + '" width="' + rw.toFixed(2) + '" height="' + h.toFixed(1) + '" fill="' + cH + '" opacity="0.9"/>';
-    else svg += '<rect x="' + x + '" y="38" width="' + rw.toFixed(2) + '" height="' + h.toFixed(1) + '" fill="' + cA + '" opacity="0.9"/>';
+    if (v >= 0) svg += '<rect x="' + x + '" y="' + (38 - h).toFixed(1) + '" width="' + rw.toFixed(2) + '" height="' + h.toFixed(1) + '" rx="0.7" fill="url(#pgH)"/>';
+    else svg += '<rect x="' + x + '" y="39" width="' + rw.toFixed(2) + '" height="' + h.toFixed(1) + '" rx="0.7" fill="url(#pgA)"/>';
   }
-  svg += '<rect x="0" y="37.5" width="224" height="1" fill="#8fa398" opacity="0.6"/>';
+  svg += '</g>';
+  svg += '<rect x="0" y="38.5" width="224" height="1" fill="#ffffff" opacity="0.32"/>';
   for (i = 0; i < inc.length; i++) {
     if (inc[i].incidentType !== 'goal' || inc[i].time == null) continue;
     x = (inc[i].time * bw + bw / 2).toFixed(1);
-    svg += '<circle cx="' + x + '" cy="' + (inc[i].isHome ? 6 : 70) + '" r="4" fill="#f2f5ee" stroke="' + (inc[i].isHome ? cH : cA) + '" stroke-width="1.5"/>';
+    svg += '<circle cx="' + x + '" cy="' + (inc[i].isHome ? 7 : 71) + '" r="3.6" fill="#f2f5ee" stroke="' + (inc[i].isHome ? cH : cA) + '" stroke-width="1.6"/>';
   }
-  svg += '</g>';
-  svg += '<text x="1" y="83">0\'</text><text x="' + (45 * bw - 5).toFixed(1) + '" y="83">45\'</text><text x="210" y="83">90\'</text></svg>';
-  return '<div class="sec">Baskı grafiği</div><div class="lgd"><span style="color:' + cH + '">' + esc(m.h) + '</span><span style="color:' + cA + '">' + esc(m.a) + '</span></div>' + svg;
+  /* dakika etiketleri */
+  var ticks = [0, 15, 30, 45, 60, 75, 90], tl = '';
+  for (i = 0; i < ticks.length; i++) {
+    if (ticks[i] > N - 1 && ticks[i] !== 0) continue;
+    x = Math.min(224, ticks[i] * bw);
+    tl += '<text x="' + x.toFixed(1) + '" y="87" text-anchor="' + (ticks[i] === 0 ? 'start' : ticks[i] === 90 ? 'end' : 'middle') + '">' + ticks[i] + '\'</text>';
+  }
+  svg += tl + '</svg>';
+  return '<div class="sec">Baskı grafiği</div><div class="lgd"><span class="h"><i></i>' + esc(m.h) + '</span><span class="a">' + esc(m.a) + '<i></i></span></div>' + svg;
 }
 function lineupHTML(m) {
   var lu = detail && detail.lineups;
