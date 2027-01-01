@@ -1874,20 +1874,23 @@ function fetchOne(url, ms) {
   });
 }
 // Çalışan tabanı hatırla: 'd' = doğrudan Sofascore, 's' = aynı sitedeki /sofa/* proxy, 'l' = yerel Django.
-var netBase = '';
+// Doğrudan Sofascore erişimi engelliyse (403 challenge / ağ hatası / zaman aşımı) 5 dakika boyunca
+// doğrudan denemeyi atla; böylece her istekte 9 saniyelik boş bekleme olmaz.
+var netBase = '', netDownUntil = 0, NET_COOL = 5 * 60e3;
 function fetchSofa(path) {
-  var bases = [
-    {id: 'd', url: SOFA_DIRECT + path, ms: 9000},
-    {id: 's', url: '/sofa/' + path, ms: 15000},
-    {id: 'l', url: SOFA_LOCAL + 'proxy/' + path, ms: 15000}
-  ], k0 = 0, i;
+  var now = Date.now(), bases = [], k0 = 0, i;
+  if (!(netDownUntil > now && netBase !== 'd')) bases.push({id: 'd', url: SOFA_DIRECT + path, ms: 9000});
+  bases.push({id: 's', url: '/sofa/' + path, ms: 15000}, {id: 'l', url: SOFA_LOCAL + 'proxy/' + path, ms: 15000});
   for (i = 0; i < bases.length; i++) if (bases[i].id === netBase) k0 = i;
   if (k0 > 0) bases = [bases[k0]].concat(bases.slice(0, k0), bases.slice(k0 + 1));
   function next(err) {
     if (!bases.length) return Promise.reject(err || new Error('veri yok'));
     var b = bases.shift();
-    return fetchOne(b.url, b.ms).then(function (j) { netBase = b.id; return j; }, function (e) {
-      if (b.id === 'd' && e && e.status === 404) return Promise.reject(e); // doğrudan Sofascore 404: kayıt yok, diğer tabanları boşuna denemeyiz
+    return fetchOne(b.url, b.ms).then(function (j) { netBase = b.id; netDownUntil = 0; return j; }, function (e) {
+      if (b.id === 'd') {
+        if (e && e.status === 404) { netDownUntil = 0; return Promise.reject(e); } // doğrudan Sofascore 404: kayıt yok, diğer tabanları boşuna denemeyiz
+        netDownUntil = Date.now() + NET_COOL;
+      }
       if (netBase === b.id) netBase = '';
       return next(e);
     });
