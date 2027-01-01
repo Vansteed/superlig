@@ -239,6 +239,33 @@ def _diag():
             time.sleep(gap)
         return _json_response({"tr2": details, "elapsed": round(time.time() - t0, 1)})
 
+    if request.args.get("t") == "tr3":
+        from concurrent.futures import ThreadPoolExecutor
+        n = int(request.args.get("n", "24"))
+        th = int(request.args.get("th", "4"))
+        ids = [3051, 3061, 3052, 3053, 3054, 3055, 3056, 3057, 3058, 3059, 3060, 3063]
+
+        def fetch(i):
+            u = "https://www-sofascore-com.translate.goog/api/v1/team/" + str(ids[i % len(ids)]) + "?n=" + str(i) + "&_x_tr_sl=auto&_x_tr_tl=en&_x_tr_hl=en&_=" + str(int(time.time() * 1000))
+            attempts = 0
+            code = None
+            for a in range(6):
+                attempts += 1
+                try:
+                    rr = creq.get(u, timeout=20, impersonate="chrome", headers={"Accept": "*/*"})
+                    code = rr.status_code
+                except Exception:
+                    code = "E"
+                if code != 429:
+                    break
+                time.sleep(0.6 + 0.3 * a)
+            return [code, attempts]
+
+        t0 = time.time()
+        with ThreadPoolExecutor(max_workers=th) as ex:
+            details = list(ex.map(fetch, range(n)))
+        return _json_response({"tr3": details, "elapsed": round(time.time() - t0, 1), "th": th})
+
     def run(label, headers):
         t0 = time.time()
         try:
