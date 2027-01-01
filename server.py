@@ -203,75 +203,73 @@ def _json_response(obj, status: int = 200, cache_control: str = "no-store") -> R
 
 @app.get("/healthz")
 def healthz():
-    return _json_response({"status": "ok", "time": int(time.time()), "v": 4})
+    return _json_response({"status": "ok", "time": int(time.time()), "v": 5})
 
 
 @app.get("/__diag")
 def _diag():
-    """Geçici teşhis: tarayıcı taklidi olmayan düz istek nginx'e mi gidiyor?"""
-    import urllib.request
+    """Geçici teşhis: Varnish challenge'ı aşmanın yolu var mı? (XFF, UA, IPv6)"""
+    import socket
+    import ssl
 
     out = []
-    hdr = {"Accept": "application/json, text/plain, */*", "Referer": "https://www.sofascore.com/", "Origin": "https://www.sofascore.com"}
+    url = "https://www.sofascore.com/api/v1/team/3051"
 
-    def probe(label, fn):
+    def run(label, headers):
         t0 = time.time()
         try:
-            st, srv, ln, sample = fn()
-            out.append([label, st, srv, ln, sample, round(time.time() - t0, 2)])
+            r = creq.get(url, timeout=20, headers=headers)
+            out.append([label, r.status_code, r.headers.get("server"), len(r.content), r.content[:50].decode("utf-8", "replace"), round(time.time() - t0, 2)])
         except Exception as e:
             out.append([label, "ERR", str(e)[:90], 0, "", round(time.time() - t0, 2)])
 
-    def plain(url):
-        r = creq.get(url, timeout=20, headers=hdr)
-        return r.status_code, r.headers.get("server"), len(r.content), r.content[:60].decode("utf-8", "replace")
+    base = {"Accept": "application/json, text/plain, */*", "Referer": "https://www.sofascore.com/", "Origin": "https://www.sofascore.com"}
+    run("plain", dict(base))
+    run("ua_googlebot", dict(base, **{"User-Agent": "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)"}))
+    run("ua_chrome_www", dict(base, **{"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36"}))
+    run("xff_tr", dict(base, **{"X-Forwarded-For": "88.230.10.10", "X-Real-IP": "88.230.10.10", "True-Client-IP": "88.230.10.10", "CF-Connecting-IP": "88.230.10.10"}))
+    run("xff_google", dict(base, **{"X-Forwarded-For": "66.249.66.1", "X-Real-IP": "66.249.66.1"}))
+    run("xff_google2", dict(base, **{"X-Forwarded-For": "74.125.200.1, 66.249.66.1", "Forwarded": "for=66.249.66.1"}))
 
-    def imp(url):
-        r = creq.get(url, timeout=20, impersonate="chrome", headers=hdr)
-        return r.status_code, r.headers.get("server"), len(r.content), r.content[:60].decode("utf-8", "replace")
-
-    def urllib_get(url):
-        req = urllib.request.Request(url, headers=hdr)
-        with urllib.request.urlopen(req, timeout=20) as resp:
-            body = resp.read()
-            return resp.status, resp.headers.get("Server"), len(body), body[:60].decode("utf-8", "replace")
-
-    if request.args.get("t") == "tr":
-        gap = float(request.args.get("gap", "0.5"))
-        n = int(request.args.get("n", "20"))
-        hosts = ["www-sofascore-com.translate.goog", "api-sofascore-com.translate.goog", "sofascore-com.translate.goog"]
-        ids = [3051, 3061, 3052, 3053, 3054, 3055, 3056, 3057, 3058, 3059, 3060, 3063]
-        st = []
+    # IPv6
+    try:
+        infos = socket.getaddrinfo("www.sofascore.com", 443, socket.AF_INET6, socket.SOCK_STREAM)
+        v6 = sorted({i[4][0] for i in infos})
+        out.append(["dns_aaaa", 0, "", len(v6), ",".join(v6)[:120], 0])
+    except Exception as e:
+        v6 = []
+        out.append(["dns_aaaa", "ERR", str(e)[:90], 0, "", 0])
+    try:
+        s6 = socket.socket(socket.AF_INET6, socket.SOCK_STREAM)
+        s6.settimeout(8)
         t0 = time.time()
-        for i in range(n):
-            h = hosts[i % len(hosts)]
-            u = "https://" + h + "/api/v1/team/" + str(ids[i % len(ids)]) + "?n=" + str(i) + "&_x_tr_sl=auto&_x_tr_tl=en&_x_tr_hl=en&_=" + str(int(time.time() * 1000))
-            try:
-                rr = creq.get(u, timeout=20, impersonate="chrome", headers={"Accept": "*/*"})
-                st.append(rr.status_code)
-            except Exception as e:
-                st.append("E:" + str(e)[:20])
-            time.sleep(gap)
-        return _json_response({"tr": st, "elapsed": round(time.time() - t0, 1)})
-
-    d = "2027-01-01"
-    tests = [
-        ("plain_api_team", "https://api.sofascore.com/api/v1/team/3051"),
-        ("plain_www_team", "https://www.sofascore.com/api/v1/team/3051"),
-        ("plain_api_feed", "https://api.sofascore.com/api/v1/sport/football/scheduled-tournaments/" + d + "/page/1"),
-        ("plain_www_feed", "https://www.sofascore.com/api/v1/sport/football/scheduled-tournaments/" + d + "/page/1"),
-        ("plain_api_odds", "https://api.sofascore.com/api/v1/sport/football/odds/1/" + d),
-        ("plain_api_events", "https://api.sofascore.com/api/v1/unique-tournament/17/scheduled-events/" + d),
-        ("plain_api_img", "https://api.sofascore.com/api/v1/team/3051/image"),
-        ("plain_imgsofa", "https://img.sofascore.com/api/v1/team/3051/image"),
-        ("imp_www_team", "https://www.sofascore.com/api/v1/team/3051"),
-    ]
-    for label, url in tests:
-        probe(label, lambda u=url: plain(u))
-    probe("urllib_api_team", lambda: urllib_get("https://api.sofascore.com/api/v1/team/3051"))
-    probe("urllib_www_feed", lambda: urllib_get("https://www.sofascore.com/api/v1/sport/football/scheduled-tournaments/" + d + "/page/1"))
-    probe("urllib_api_img", lambda: urllib_get("https://api.sofascore.com/api/v1/team/3051/image"))
-    return _json_response({"diag": out, "v": 4})
+        s6.connect(("2606:4700:4700::1111", 443))
+        out.append(["v6_egress_cloudflare", "OK", "", 0, "", round(time.time() - t0, 2)])
+        s6.close()
+    except Exception as e:
+        out.append(["v6_egress_cloudflare", "ERR", str(e)[:90], 0, "", 0])
+    if v6:
+        try:
+            t0 = time.time()
+            raw = socket.socket(socket.AF_INET6, socket.SOCK_STREAM)
+            raw.settimeout(10)
+            raw.connect((v6[0], 443))
+            ctx = ssl.create_default_context()
+            ss = ctx.wrap_socket(raw, server_hostname="www.sofascore.com")
+            req = "GET /api/v1/team/3051 HTTP/1.1\r\nHost: www.sofascore.com\r\nAccept: application/json\r\nReferer: https://www.sofascore.com/\r\nConnection: close\r\n\r\n"
+            ss.sendall(req.encode())
+            data = b""
+            while len(data) < 4000:
+                chunk = ss.recv(4096)
+                if not chunk:
+                    break
+                data += chunk
+            head = data.split(b"\r\n\r\n", 1)[0].decode("latin1", "replace").replace("\r\n", " | ")[:220]
+            body = data.split(b"\r\n\r\n", 1)[1][:60] if b"\r\n\r\n" in data else b""
+            out.append(["v6_fetch", 0, head, len(data), body.decode("utf-8", "replace"), round(time.time() - t0, 2)])
+        except Exception as e:
+            out.append(["v6_fetch", "ERR", str(e)[:90], 0, "", 0])
+    return _json_response({"diag": out, "v": 5})
 
 
 @app.get("/favicon.ico")
