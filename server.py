@@ -249,42 +249,6 @@ def healthz():
     return _json_response({"status": "ok", "time": int(time.time()), "v": 6})
 
 
-_img_dbg = []
-
-
-@app.get("/__diagimg")
-def _diagimg():
-    """Geçici teşhis: img.sofascore.com Render'dan hangi başlıklarla 200 dönüyor?"""
-    out = []
-    _direct_until["img"] = 0.0
-    _img_dbg.clear()
-    t0 = time.time()
-    resp = _image("team", 3051)
-    out.append(["call_image", resp.status_code, resp.headers.get("Content-Type"), len(resp.get_data() or b""), round(time.time() - t0, 2)])
-    out.append(["img_dbg", list(_img_dbg), "until_left", round(max(0.0, _direct_until["img"] - time.time()), 1)])
-    _direct_until["img"] = 0.0
-    tests = [
-        ("plain", None, {}),
-        ("direct_headers", None, dict(DIRECT_HEADERS)),
-        ("img_headers", None, {"Accept": "image/avif,image/webp,image/apng,image/*,*/*;q=0.8", "Referer": "https://www.sofascore.com/", "Origin": "https://www.sofascore.com"}),
-        ("chrome", "chrome", {}),
-        ("chrome_img_headers", "chrome", {"Accept": "image/avif,image/webp,image/apng,image/*,*/*;q=0.8", "Referer": "https://www.sofascore.com/"}),
-        ("www_img", None, dict(DIRECT_HEADERS)),
-    ]
-    for label, imp, hdr in tests:
-        url = "https://www.sofascore.com/api/v1/team/3051/image" if label == "www_img" else "https://img.sofascore.com/api/v1/team/3051/image"
-        t0 = time.time()
-        try:
-            kw = {"timeout": 15, "headers": hdr}
-            if imp:
-                kw["impersonate"] = imp
-            r = creq.get(url, **kw)
-            out.append([label, r.status_code, r.headers.get("server"), r.headers.get("content-type"), len(r.content), round(time.time() - t0, 2)])
-        except Exception as e:
-            out.append([label, "ERR", str(e)[:80], "", 0, round(time.time() - t0, 2)])
-    return _json_response({"img": out})
-
-
 @app.get("/favicon.ico")
 def favicon():
     return Response(status=204)
@@ -383,7 +347,6 @@ def _image(kind: str, ident: int) -> Response:
         body, ctype = cached  # type: ignore[misc]
         return _respond(body, 200, ctype, "public, max-age=86400")
     r = None
-    err = None
     if time.time() >= _direct_until["img"]:
         try:
             r = creq.get(
@@ -395,14 +358,8 @@ def _image(kind: str, ident: int) -> Response:
                     "Origin": "https://www.sofascore.com",
                 },
             )
-        except Exception as exc:
-            r = None
-            err = str(exc)[:160]
-        try:
-            _img_dbg.append([kind, ident, None if r is None else r.status_code, None if r is None else r.headers.get("content-type"), None if r is None else len(r.content), err, round(time.time(), 1)])
-            del _img_dbg[:-20]
         except Exception:
-            pass
+            r = None
         if r is None or r.status_code != 200 or not r.content:
             _direct_until["img"] = time.time() + 60.0
         else:

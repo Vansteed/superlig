@@ -586,6 +586,8 @@ footer .rt{text-align:right}
 var lastView = 'list', SEL = ['tur.1'], needFull = true, selDirty = false, LG = 'tur.1', LGNAME = 'Süper Lig', fs = 2, th = 'd', mview = 'main', mi = 0;
 // [kod, ad, Sofascore uniqueTournament id, varsayılan sezon id]
 var LEAGUES = [['tur.1','Süper Lig',52,98080],['uefa.champions','Şampiyonlar Ligi',7,96518],['uefa.europa','Avrupa Ligi',679,96522],['uefa.europa.conf','Konferans Ligi',17015,96529],['eng.1','Premier Lig',17,96668],['esp.1','La Liga',8,97268],['ita.1','Serie A',23,95836],['ger.1','Bundesliga',35,97464],['fra.1','Ligue 1',34,96127]];
+// Ana liglerin Sofascore uniqueTournament id'leri (Günün Özeti yalnızca bu ligleri gösterir)
+var MAIN_UT = (function () { var a = [], i; for (i = 0; i < LEAGUES.length; i++) a.push(String(LEAGUES[i][2])); return a; })();
 var SEASONS = {}, standLive = false;
 // Veri kaynağı: önce doğrudan Sofascore (tarayıcıdan çalışır, CORS açık: Access-Control-Allow-Origin *),
 // olmazsa aynı sitedeki /sofa/* proxy'si (sofa-host: Render/HF), o da olmazsa yerel Django servisi.
@@ -601,7 +603,7 @@ var TABS = ['Özet', 'Sonuçlar', 'Puan', 'Fikstür', 'Takımım'], DTABS = ['Ö
 var $ = function (id) { return document.getElementById(id); };
 var offTable = [], prevRanks = null, offSig = '', liveBase = {}, tblLive = false, plData = null, plBusy = false, plDone = 0, plTotal = 0, plErr = '', goalIds = {}, animDetail = false, noMotion = false, fav = null, tsel = 0, seen = {}, cachedOnly = false, toastT, scrollToday = false, autoSel = true, tab = 0, view = 'list', events = [], fixtures = [], fxLoaded = false, table = [], cur = [], sel = 0;
 var lastErr = '', failed = false, loaded = false, cycle = 0, detailId = null, detail = null, detailErr = false, timer;
-// Günün Özeti (Sofascore "Tümü" akışı): tüm ligler önem sırasına göre + 1X2 oranları
+// Günün Özeti (Sofascore "Tümü" akışı): ana ligler önem sırasına göre + 1X2 oranları
 var oddsOn = true, sumDate = '', sumLeagues = [], sumFlat = [], sumPos = {}, sumTs = 0, sumBusy = null, sumErr = '', sumOdds = {}, sumForce = false, SUMLG = {};
 // Takımım: takım merkezi (puan durumu, form, sıradaki maç, kadro) + oyuncu profili
 var favData = null, favBusy = null, favLoadingId = '', favErr = '', favTs = 0, favForce = false;
@@ -1256,10 +1258,12 @@ function rowOf(m, i) {
     (oddsOn && m.od ? '<div class="od"><span><i>1</i><b>' + esc(m.od['1']) + '</b></span><span><i>X</i><b>' + esc(m.od['X']) + '</b></span><span><i>2</i><b>' + esc(m.od['2']) + '</b></span></div>' : '') +
     '</div>';
 }
-/* ---------- günün özeti (Sofascore "Tümü" akışı: tüm ligler önem sırasına göre + 1X2 oranları) ----------
+/* ---------- günün özeti (Sofascore "Tümü" akışı: ana ligler önem sırasına göre + 1X2 oranları) ----------
    Sofascore'un günlük fikstür akışı: sport/football/scheduled-tournaments/{tarih}/page/{s} (ligler önem
-   sırasına göre; timezoneEventCount ile İstanbul gününe (UTC+3) ait maçı olanlar seçilir), sonra her lig
-   için unique-tournament/{id}/scheduled-events/{tarih}. Oranlar: sport/football/odds/1/{tarih}. */
+   sırasına göre; timezoneEventCount ile İstanbul gününe (UTC+3) ait maçı olanlar seçilir). Akıştan yalnızca
+   ana ligler (LEAGUES / MAIN_UT: Süper Lig, Şampiyonlar Ligi, Avrupa Ligi, Konferans Ligi, Premier Lig,
+   La Liga, Serie A, Bundesliga, Ligue 1) tutulur; sonra her lig için
+   unique-tournament/{id}/scheduled-events/{tarih} çekilir. Oranlar: sport/football/odds/1/{tarih}. */
 var ODDS_TTL = 5 * 60e3, TZ_SEC = 10800, SUM_PAGES = 6;
 function istDate() { return new Date(Date.now() + OFF).toISOString().slice(0, 10); }
 function prevDate(d) { var t = Date.parse(d + 'T00:00:00Z'); return isNaN(t) ? d : new Date(t - 864e5).toISOString().slice(0, 10); }
@@ -1287,7 +1291,7 @@ function sumLogo(L, z) {
 }
 function summaryHTML() {
   if (!sumLeagues.length) {
-    if (sumErr === 'Bugün maç bulunamadı') return '<div class="msg">Bugün planlı maç görünmüyor.<br><small>0 tuşuyla yenile</small></div>';
+    if (sumErr === 'Bugün maç bulunamadı') return '<div class="msg">Bugün ana liglerde planlı maç görünmüyor.<br><small>0 tuşuyla yenile</small></div>';
     if (sumErr || failed) return '<div class="msg">Günün özeti alınamadı.<br>0 tuşuyla yenile.<br><small>' + esc(sumErr || lastErr) + '</small></div>';
     return '<div class="msg">' + dots('Günün özeti yükleniyor') + '</div>';
   }
@@ -1380,6 +1384,8 @@ function loadSummary(force) {
 function fullSummary(date) {
   return fetchFeedList(date).then(function (cfg) {
     var th = [], i;
+    // Yalnızca ana ligler: akış sırası korunur, diğer ülke/amatör/genç ligleri elenir.
+    cfg = cfg.filter(function (T) { return MAIN_UT.indexOf(String(T.id)) > -1; });
     if (!cfg.length) throw new Error('Bugün maç bulunamadı');
     for (i = 0; i < cfg.length; i++) th.push((function (T) {
       return function () { return feedEvents(T, date); };
