@@ -236,6 +236,24 @@ def _diag():
             body = resp.read()
             return resp.status, resp.headers.get("Server"), len(body), body[:60].decode("utf-8", "replace")
 
+    if request.args.get("t") == "tr":
+        gap = float(request.args.get("gap", "0.5"))
+        n = int(request.args.get("n", "20"))
+        hosts = ["www-sofascore-com.translate.goog", "api-sofascore-com.translate.goog", "sofascore-com.translate.goog"]
+        ids = [3051, 3061, 3052, 3053, 3054, 3055, 3056, 3057, 3058, 3059, 3060, 3063]
+        st = []
+        t0 = time.time()
+        for i in range(n):
+            h = hosts[i % len(hosts)]
+            u = "https://" + h + "/api/v1/team/" + str(ids[i % len(ids)]) + "?n=" + str(i) + "&_x_tr_sl=auto&_x_tr_tl=en&_x_tr_hl=en&_=" + str(int(time.time() * 1000))
+            try:
+                rr = creq.get(u, timeout=20, impersonate="chrome", headers={"Accept": "*/*"})
+                st.append(rr.status_code)
+            except Exception as e:
+                st.append("E:" + str(e)[:20])
+            time.sleep(gap)
+        return _json_response({"tr": st, "elapsed": round(time.time() - t0, 1)})
+
     d = "2027-01-01"
     tests = [
         ("plain_api_team", "https://api.sofascore.com/api/v1/team/3051"),
