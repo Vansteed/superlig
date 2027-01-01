@@ -44,8 +44,21 @@ nav div.on{color:var(--ink);border-bottom-color:var(--gold);background:linear-gr
 #list::-webkit-scrollbar{display:none}
 .day{position:sticky;top:0;z-index:2;height:20px;line-height:19px;background:var(--bg);color:var(--gold);font-size:10px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;padding:0 8px;border-bottom:1px solid var(--line);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .day:before{content:"";display:inline-block;width:4px;height:4px;border-radius:50%;background:var(--gold);margin-right:5px;vertical-align:1px;box-shadow:0 0 5px rgba(255,201,51,.6)}
-.m{display:flex;align-items:center;min-height:36px;padding:5px 6px;border-bottom:1px solid var(--line);border-left:3px solid transparent;position:relative;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:background .15s}
+.m{display:flex;flex-wrap:wrap;align-items:center;min-height:36px;padding:5px 6px;border-bottom:1px solid var(--line);border-left:3px solid transparent;position:relative;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:background .15s}
 .m.sel{background:linear-gradient(90deg,var(--hlA),var(--hlB) 70%);border-left-color:var(--gold);box-shadow:inset 0 0 0 1px rgba(255,201,51,.5)}
+/* ---------- günün özeti: lig başlığı + oran şeridi ---------- */
+.slgh{position:sticky;top:0;z-index:3;display:flex;align-items:center;gap:6px;height:30px;padding:0 7px 0 6px;background:linear-gradient(90deg,var(--lghA),var(--lghB) 75%);border-bottom:1px solid rgba(255,201,51,.45);border-top:1px solid var(--line)}
+.slgh .lgb{flex:none}
+.slgh .sinfo{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.1;overflow:hidden}
+.slgh .sinfo b{font-size:11.5px;font-weight:700;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.slgh .sinfo small{font-size:8.5px;font-weight:600;color:var(--mute);letter-spacing:.2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-transform:uppercase}
+.slgh .scnt{flex:none;min-width:18px;height:15px;line-height:14px;padding:0 5px;border-radius:99px;background:rgba(255,255,255,.07);border:1px solid var(--line);color:var(--mute);font-size:9.5px;font-weight:700;text-align:center;font-variant-numeric:tabular-nums}
+#app.lt .slgh .scnt{background:#ffffff}
+.od{flex:0 0 100%;display:flex;justify-content:center;gap:8px;margin-top:4px;padding-top:3px;border-top:1px solid var(--line)}
+.od span{display:inline-flex;align-items:center;gap:3px}
+.od i{font-style:normal;font-size:8.5px;font-weight:700;color:var(--mute);letter-spacing:.2px}
+.od b{font-size:9.5px;font-weight:700;color:var(--ink);background:var(--bgT);border:1px solid var(--line);padding:0 5px;border-radius:4px;min-width:32px;text-align:center;line-height:14px;font-variant-numeric:tabular-nums}
+.m.sel .od b{background:rgba(0,0,0,.20)}
 .m.live:not(.sel){background:linear-gradient(90deg,rgba(255,77,90,.09),transparent 55%)}
 .lgrp{position:relative}
 .lgh{position:sticky;top:0;z-index:3;height:19px;line-height:19px;background:linear-gradient(90deg,var(--lghA),var(--lghB) 70%);color:var(--ink);font-weight:700;font-size:11px;letter-spacing:.2px;padding:0 8px 0 7px;border-bottom:1px solid rgba(255,201,51,.45);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -254,7 +267,7 @@ footer .rt{text-align:right}
 <div id="app">
   <header>
     <div class="top"><h1 id="ttl">Süper Lig</h1><span id="live">Yükleniyor</span></div>
-    <nav id="nav"><div class="on">Maçlar</div><div>Sonuçlar</div><div>Puan</div><div>Fikstür</div><div>Takımım</div></nav>
+    <nav id="nav"><div class="on">Özet</div><div>Sonuçlar</div><div>Puan</div><div>Fikstür</div><div>Takımım</div></nav>
   </header>
   <div class="hint" id="pbar" style="display:none">★ Oyuncular ve istatistikler (*)</div>
   <div id="toast"></div>
@@ -277,10 +290,12 @@ var IMG_DIRECT = 'https://img.sofascore.com/api/v1/';
 var OFF = 3 * 36e5, DAY = 864e5; // İstanbul UTC+3 sabit
 var MON = ['Oca','Şub','Mar','Nis','May','Haz','Tem','Ağu','Eyl','Eki','Kas','Ara'];
 var WD = ['Paz','Pzt','Sal','Çar','Per','Cum','Cmt'];
-var TABS = ['Maçlar', 'Sonuçlar', 'Puan', 'Fikstür', 'Takımım'], DTABS = ['Özet', 'İstatistik', 'Kadro', 'Anlatım'], dtab = 0, curTab = -1, lastOk = 0;
+var TABS = ['Özet', 'Sonuçlar', 'Puan', 'Fikstür', 'Takımım'], DTABS = ['Özet', 'İstatistik', 'Kadro', 'Anlatım'], dtab = 0, curTab = -1, lastOk = 0;
 var $ = function (id) { return document.getElementById(id); };
 var offTable = [], prevRanks = null, offSig = '', liveBase = {}, tblLive = false, plData = null, plBusy = false, plDone = 0, plTotal = 0, plErr = '', goalIds = {}, animDetail = false, noMotion = false, fav = null, tsel = 0, seen = {}, cachedOnly = false, toastT, scrollToday = false, autoSel = true, tab = 0, view = 'list', events = [], fixtures = [], fxLoaded = false, table = [], cur = [], sel = 0;
 var lastErr = '', failed = false, loaded = false, cycle = 0, detailId = null, detail = null, detailErr = false, timer;
+// Günün Özeti (Sofascore "Tümü" akışı): tüm ligler önem sırasına göre + 1X2 oranları
+var oddsOn = true, sumDate = '', sumLeagues = [], sumFlat = [], sumPos = {}, sumTs = 0, sumBusy = null, sumErr = '', sumOdds = {}, sumForce = false, SUMLG = {};
 
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
 try { noMotion = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (e0) {}
@@ -392,7 +407,7 @@ function rebuildTable() {
   table = rows; tblLive = anyLive;
   if (keepId) for (idx = 0; idx < rows.length; idx++) if (rows[idx].id === keepId) tsel = idx;
 }
-function lgName(c) { var i; for (i = 0; i < LEAGUES.length; i++) if (LEAGUES[i][0] === c) return LEAGUES[i][1]; return c; }
+function lgName(c) { var i; for (i = 0; i < LEAGUES.length; i++) if (LEAGUES[i][0] === c) return LEAGUES[i][1]; return (SUMLG[c] && SUMLG[c].name) || c; }
 function lgAll(c) { var i; for (i = 0; i < LEAGUES.length; i++) if (LEAGUES[i][0] === c) return i; return 99; }
 function sortSel() { SEL.sort(function (a, b) { return lgAll(a) - lgAll(b); }); }
 function lgIdx(c) { var i = SEL.indexOf(c); return i < 0 ? 99 : i; }
@@ -435,9 +450,9 @@ function parse(e, lg) {
 }
 function dlg(id) { var i; for (i = 0; i < events.length; i++) if (events[i].id === id) return events[i].lg || LG; return LG; }
 function secOf(m) { return isFavM(m) ? 0 : isLive(m) ? 1 : 2; } // Maçlar sekmesi: 0 Takımım, 1 Canlı, 2 ligler
-function grouped() { return (SEL.length > 1 && (tab === 0 || tab === 1 || tab === 3)) || (tab === 0 && !!cur.length && secOf(cur[0]) < 2); }
+function grouped() { return SEL.length > 1 && (tab === 1 || tab === 3); }
 function applySettings() { $('app').className = 'f' + fs + (th === 'l' ? ' lt' : ''); }
-function saveSet() { lsSet('sf_set', {fs: fs, th: th, lg: LG, sel: SEL}); }
+function saveSet() { lsSet('sf_set', {fs: fs, th: th, lg: LG, sel: SEL, odds: oddsOn ? 1 : 0}); }
 function lgMeta(c) { var i; for (i = 0; i < LEAGUES.length; i++) if (LEAGUES[i][0] === c) return LEAGUES[i]; return null; }
 function lgOfUt(ut) { var i; for (i = 0; i < LEAGUES.length; i++) if (String(LEAGUES[i][2]) === String(ut)) return LEAGUES[i][0]; return null; }
 function getSeason(c) { var m = lgMeta(c); return (SEASONS && SEASONS[c]) || (m ? m[3] : 0); }
@@ -471,7 +486,7 @@ function menuHTML() {
     for (i = 0; i < LEAGUES.length; i++) out += row(i, esc(LEAGUES[i][1]), SEL.indexOf(LEAGUES[i][0]) > -1 ? '[x]' : '[ ]');
     return out;
   }
-  return row(0, 'Yenile', '0') + row(1, 'Ligler', (SEL.length === 1 ? lgName(SEL[0]) : SEL.length + ' lig') + ' ›') + row(2, 'Yazı boyutu', fsn[fs]) + row(3, 'Tema', th === 'l' ? 'Açık' : 'Koyu') +
+  return row(0, 'Yenile', '0') + row(1, 'Ligler', (SEL.length === 1 ? lgName(SEL[0]) : SEL.length + ' lig') + ' ›') + row(2, 'Yazı boyutu', fsn[fs]) + row(3, 'Tema', th === 'l' ? 'Açık' : 'Koyu') + row(4, 'Oranlar', oddsOn ? 'Açık' : 'Kapalı') +
     '<div class="keys"><b>1-5</b> sekmeler<br><b>◄ ►</b> sekme değiştir<br><b>4 6</b> maç detayında önceki / sonraki<br><b>0</b> yenile &nbsp; <b>#</b> geri</div>';
 }
 function openMenu() { view = 'menu'; mview = 'main'; mi = 0; render(); }
@@ -487,7 +502,8 @@ function menuSelect() {
   if (mi === 0) { view = 'list'; render(); refresh(); return; }
   if (mi === 1) { mview = 'leagues'; mi = 0; }
   else if (mi === 2) { fs = fs % 3 + 1; applySettings(); saveSet(); }
-  else { th = th === 'l' ? 'd' : 'l'; applySettings(); saveSet(); }
+  else if (mi === 3) { th = th === 'l' ? 'd' : 'l'; applySettings(); saveSet(); }
+  else if (mi === 4) { oddsOn = !oddsOn; saveSet(); }
   render();
 }
 function lsGet(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
@@ -513,7 +529,7 @@ function dayLabel(t) {
 }
 
 /* ---------- logolar ----------
-   Her logo: yuvarlak açık zemin (koyu temada beyaz armalar da görünür) + görsel.
+   Şeffaf zemin + görsel (Sofascore'dan doğrudan).
    Görsel yüklenemezse önce proxy denenir, o da olmazsa takım renginde baş harf rozeti gösterilir. */
 function teamIdOf(u) { var m = String(u || '').match(/team\/(\d+)/); return m ? m[1] : ''; }
 function initials(code, name) {
@@ -575,31 +591,175 @@ function rowOf(m, i) {
   return '<div class="m' + (isLive(m) ? ' live' : '') + (goalRecent(m.id) ? ' gl' : '') + (i === sel ? ' sel' : '') + '" id="r' + i + '">' +
     '<span class="tm h' + fcl(m.hid) + hw + '"><b class="fn">' + esc(m.h) + '</b><b class="ab">' + esc(m.ha || String(m.h).slice(0, 3).toUpperCase()) + '</b></span>' +
     logo(m.hl, 18, m.ha, m.h, m.hc) + centre(m) + logo(m.al, 18, m.aa, m.a, m.ac) +
-    '<span class="tm' + fcl(m.aid) + aw + '"><b class="fn">' + esc(m.a) + '</b><b class="ab">' + esc(m.aa || String(m.a).slice(0, 3).toUpperCase()) + '</b></span></div>';
+    '<span class="tm' + fcl(m.aid) + aw + '"><b class="fn">' + esc(m.a) + '</b><b class="ab">' + esc(m.aa || String(m.a).slice(0, 3).toUpperCase()) + '</b></span>' +
+    (oddsOn && m.od ? '<div class="od"><span><i>1</i><b>' + esc(m.od['1']) + '</b></span><span><i>X</i><b>' + esc(m.od['X']) + '</b></span><span><i>2</i><b>' + esc(m.od['2']) + '</b></span></div>' : '') +
+    '</div>';
+}
+/* ---------- günün özeti (Sofascore "Tümü" akışı: tüm ligler önem sırasına göre + 1X2 oranları) ----------
+   Sofascore'un günlük fikstür akışı: sport/football/scheduled-tournaments/{tarih}/page/{s} (ligler önem
+   sırasına göre; timezoneEventCount ile İstanbul gününe (UTC+3) ait maçı olanlar seçilir), sonra her lig
+   için unique-tournament/{id}/scheduled-events/{tarih}. Oranlar: sport/football/odds/1/{tarih}. */
+var ODDS_TTL = 5 * 60e3, TZ_SEC = 10800, SUM_PAGES = 6;
+function istDate() { return new Date(Date.now() + OFF).toISOString().slice(0, 10); }
+function prevDate(d) { var t = Date.parse(d + 'T00:00:00Z'); return isNaN(t) ? d : new Date(t - 864e5).toISOString().slice(0, 10); }
+function decOdds(fr) {
+  var p = String(fr || '').split('/'), a = parseFloat(p[0]), b = parseFloat(p[1]);
+  if (!isFinite(a) || !isFinite(b) || !b) return '';
+  return (a / b + 1).toFixed(2);
+}
+function oddsOf(odMap, id) {
+  var x = odMap && odMap[String(id)]; if (!x) return null;
+  var ch = x.choices || [], o = {}, i, c, v;
+  for (i = 0; i < ch.length; i++) {
+    c = ch[i]; if (c.name !== '1' && c.name !== 'X' && c.name !== '2') continue;
+    v = decOdds(c.fractionalValue); if (v) o[c.name] = v;
+  }
+  return (o['1'] && o['X'] && o['2']) ? o : null;
+}
+function sumLogo(L, z) {
+  var fc = fbColors(L.color || '');
+  var st = 'width:' + z + 'px;height:' + z + 'px;--z:' + z + 'px;--c:' + fc[0] + ';--t:' + fc[1];
+  var txt = '<b class="lgt">' + esc(initials('', L.name || '?')) + '</b>';
+  var fb = (LOCAL ? SOFA_LOCAL + 'image/unique-tournament/' : '/sofa-img/unique-tournament/') + L.id + '/';
+  return '<span class="lgb" style="' + st + '">' + txt + '<img class="lg" src="' + esc(IMG_DIRECT + 'unique-tournament/' + L.id + '/image') + '" width="' + z + '" height="' + z + '" alt="" decoding="async" referrerpolicy="no-referrer" data-fb="' + esc(fb) + '" onerror="lgErr(this)"></span>';
+}
+function summaryHTML() {
+  if (!sumLeagues.length) {
+    if (sumErr === 'Bugün maç bulunamadı') return '<div class="msg">Bugün planlı maç görünmüyor.<br><small>0 tuşuyla yenile</small></div>';
+    if (sumErr || failed) return '<div class="msg">Günün özeti alınamadı.<br>0 tuşuyla yenile.<br><small>' + esc(sumErr || lastErr) + '</small></div>';
+    return '<div class="msg">' + dots('Günün özeti yükleniyor') + '</div>';
+  }
+  var out = '', i, j, L, ev;
+  for (i = 0; i < sumLeagues.length; i++) {
+    L = sumLeagues[i];
+    out += '<div class="lgrp g"><div class="slgh">' + sumLogo(L, 20) + '<span class="sinfo"><b>' + esc(L.name) + '</b>' + (L.country ? '<small>' + esc(L.country) + '</small>' : '') + '</span><span class="scnt">' + L.events.length + '</span></div>';
+    for (j = 0; j < L.events.length; j++) { ev = L.events[j]; out += rowOf(ev, sumPos[ev.id] != null ? sumPos[ev.id] : 0); }
+    out += '</div>';
+  }
+  return out;
+}
+function rebuildSumFlat() {
+  var flat = [], pos = {}, i, j, evs;
+  for (i = 0; i < sumLeagues.length; i++) { evs = sumLeagues[i].events; for (j = 0; j < evs.length; j++) { pos[evs[j].id] = flat.length; flat.push(evs[j]); } }
+  sumFlat = flat; sumPos = pos;
+}
+function fetchFeedList(date) {
+  var list = [], idx = {}, page = 1, tzKey = String(TZ_SEC);
+  function nxt() {
+    return fetchSofa('sport/football/scheduled-tournaments/' + date + '/page/' + page).then(function (j) {
+      var sch = (j && j.scheduled) || [], i, x, t, ut, cat, c, k;
+      for (i = 0; i < sch.length; i++) {
+        x = sch[i] || {}; c = (x.timezoneEventCount || {})[tzKey] || 0;
+        if (c <= 0) continue;
+        t = x.tournament || {}; ut = t.uniqueTournament || t; cat = t.category || {};
+        if (ut.id == null) continue;
+        k = String(ut.id);
+        if (idx[k] != null) { list[idx[k]].tz += c; continue; }
+        idx[k] = list.length;
+        list.push({ id: k, name: ut.name || t.name || '', country: cat.name || '', color: String(ut.primaryColorHex || t.primaryColorHex || '').replace('#', '').slice(0, 6), tz: c });
+      }
+      if (j && j.hasNextPage && page < SUM_PAGES) { page++; return nxt(); }
+      return list;
+    });
+  }
+  return nxt();
+}
+// Bir ligin İstanbul gününe ait ham maçları. scheduled-events/{tarih} UTC gününe göre döner; gece
+// 00:00-03:00 (UTC'de önceki gün) maçları eksik kalırsa listedeki sayıya bakıp önceki günü de çekeriz.
+function feedEvents(T, date) {
+  return fetchSofa('unique-tournament/' + T.id + '/scheduled-events/' + date).then(function (j) {
+    var list = (j && j.events) || [], i, c = 0;
+    for (i = 0; i < list.length; i++) if (dayKey((list[i].startTimestamp || 0) * 1000) === date) c++;
+    if (c >= (T.tz || 0)) return { T: T, raw: list };
+    return fetchSofa('unique-tournament/' + T.id + '/scheduled-events/' + prevDate(date)).then(function (j2) {
+      var more = (j2 && j2.events) || [], out = list.slice(), have = {}, k;
+      for (k = 0; k < list.length; k++) have[list[k].id] = 1;
+      for (k = 0; k < more.length; k++) if (more[k] && !have[more[k].id] && dayKey((more[k].startTimestamp || 0) * 1000) === date) out.push(more[k]);
+      return { T: T, raw: out };
+    }, function () { return { T: T, raw: list }; });
+  }, function () { return { T: T, raw: [] }; });
+}
+function parseFeed(parts, odMap, date) {
+  var leagues = [], i, j, p, T, lg, raw, evs, m, o, seen;
+  for (i = 0; i < parts.length; i++) {
+    p = parts[i]; if (!p || !p.T || !p.raw || !p.raw.length) continue;
+    T = p.T; raw = p.raw; lg = 'ut' + T.id; evs = []; seen = {};
+    for (j = 0; j < raw.length; j++) {
+      try { m = parse(raw[j], lg); } catch (e) { continue; }
+      if (dayKey(m.t) !== date || seen[m.id]) continue;
+      seen[m.id] = 1;
+      if (m.state !== 'post') { o = oddsOf(odMap, raw[j].id); if (o) m.od = o; }
+      evs.push(m);
+    }
+    evs.sort(function (a, b) { return a.t - b.t; });
+    if (!evs.length) continue;
+    SUMLG[lg] = { id: T.id, name: T.name, country: T.country, color: T.color };
+    leagues.push({ code: lg, id: T.id, name: T.name, country: T.country, color: T.color, tz: T.tz, events: evs });
+  }
+  if (!leagues.length) throw new Error('Bugün maç bulunamadı');
+  sumLeagues = leagues; sumOdds = odMap || {}; sumDate = date;
+  rebuildSumFlat();
+}
+function loadSummary(force) {
+  if (sumBusy) return sumBusy;
+  var date = istDate(), now = Date.now(), i, liveLgs = [];
+  if (force === true) sumForce = false;
+  var needFull = force === true || !sumLeagues.length || sumDate !== date || now - sumTs > ODDS_TTL;
+  if (!needFull) for (i = 0; i < sumLeagues.length; i++) if (sumLeagues[i].events.some(isLive)) liveLgs.push(sumLeagues[i]);
+  if (!needFull && (!liveLgs.length || now - sumTs < 12000)) return Promise.resolve();
+  sumBusy = (needFull ? fullSummary(date) : refreshLiveSummary(liveLgs, date)).then(function () {
+    sumBusy = null; sumErr = ''; sumTs = Date.now();
+  }, function (e) {
+    sumBusy = null; sumErr = String((e && e.message) || e || 'veri yok');
+    console.error('Özet verisi alınamadı:', e);
+  });
+  return sumBusy;
+}
+function fullSummary(date) {
+  return fetchFeedList(date).then(function (cfg) {
+    var th = [], i;
+    if (!cfg.length) throw new Error('Bugün maç bulunamadı');
+    for (i = 0; i < cfg.length; i++) th.push((function (T) {
+      return function () { return feedEvents(T, date); };
+    })(cfg[i]));
+    var pd = prevDate(date);
+    var pOdds = Promise.all([
+      fetchSofa('sport/football/odds/1/' + pd).then(function (j) { return (j && j.odds) || {}; }, function () { return {}; }),
+      fetchSofa('sport/football/odds/1/' + date).then(function (j) { return (j && j.odds) || {}; }, function () { return {}; })
+    ]).then(function (oo) {
+      var a = oo[0], b = oo[1], o = {}, k;
+      for (k in a) if (Object.prototype.hasOwnProperty.call(a, k)) o[k] = a[k];
+      for (k in b) if (Object.prototype.hasOwnProperty.call(b, k)) o[k] = b[k];
+      return o;
+    });
+    return Promise.all([runWaves(th, 8), pOdds]);
+  }).then(function (rr) { parseFeed(rr[0], rr[1], date); });
+}
+function refreshLiveSummary(lgs, date) {
+  return runWaves(lgs.map(function (L) {
+    return function () { return feedEvents({ id: L.id, tz: L.tz || 0 }, date); };
+  }), 4).then(function (parts) {
+    var i, j, p, L, raw, evs, m, o, seen;
+    for (i = 0; i < lgs.length; i++) {
+      p = parts[i]; L = lgs[i]; if (!p || !p.raw || !p.raw.length) continue;
+      raw = p.raw; evs = []; seen = {};
+      for (j = 0; j < raw.length; j++) {
+        try { m = parse(raw[j], L.code); } catch (e) { continue; }
+        if (dayKey(m.t) !== date || seen[m.id]) continue;
+        seen[m.id] = 1;
+        if (m.state !== 'post') { o = oddsOf(sumOdds, raw[j].id); if (o) m.od = o; }
+        evs.push(m);
+      }
+      evs.sort(function (a, b) { return a.t - b.t; });
+      if (evs.length) L.events = evs;
+    }
+    rebuildSumFlat();
+  });
 }
 function listHTML() {
-  var out = '', last = '', lastLg = null, open = false, gp = grouped(), i, m, k, li, any;
+  var out = '', last = '', lastLg = null, open = false, gp = grouped(), i, m, k;
+  if (tab === 0) return summaryHTML();
   if (!cur.length && failed && !events.length) return '<div class="msg">Veri alınamadı.<br>0 tuşuyla yenile.<br><small>' + esc(lastErr) + '</small></div>';
-  if (tab === 0 && (!cur.length || gp)) {
-    for (li = 0; li < 2; li++) {
-      k = '';
-      for (i = 0; i < cur.length; i++) if (secOf(cur[i]) === li) k += rowOf(cur[i], i);
-      if (k) out += '<div class="lgrp g"><div class="lgh' + (li ? ' lvh' : '') + '">' + (li ? 'Canlı' : '★ ' + esc(fav.name)) + '</div>' + k + '</div>';
-    }
-    for (li = 0; li < SEL.length; li++) {
-      if (cur.some(function (x) { return x.lg === SEL[li] && secOf(x) < 2; }) && !cur.some(function (x) { return x.lg === SEL[li] && secOf(x) === 2; })) continue;
-      out += '<div class="lgrp g"><div class="lgh">' + esc(lgName(SEL[li])) + '</div>'; any = false; last = '';
-      for (i = 0; i < cur.length; i++) {
-        m = cur[i]; if (m.lg !== SEL[li] || secOf(m) < 2) continue;
-        any = true; k = dayKey(m.t);
-        if (k !== last) { out += '<div class="day">' + dayLabel(m.t) + '</div>'; last = k; }
-        out += rowOf(m, i);
-      }
-      if (!any) out += '<div class="nm">Maç yok</div>';
-      out += '</div>';
-    }
-    return out;
-  }
   if (!cur.length) return '<div class="msg">' + (tab === 1 ? 'Son günlerde biten maç yok.' : tab === 4 ? 'Bu takım için yakın maç görünmüyor.' : (fxLoaded ? 'Önümüzde planlı maç görünmüyor.' : dots('Fikstür yükleniyor'))) + '<br><small>(' + lastCount + ' maç yüklendi)</small></div>';
   for (i = 0; i < cur.length; i++) {
     m = cur[i]; k = dayKey(m.t);
@@ -649,6 +809,7 @@ var LABELS = [
 function curMatch() {
   var i;
   for (i = 0; i < events.length; i++) if (events[i].id === detailId) return events[i];
+  for (i = 0; i < sumFlat.length; i++) if (sumFlat[i].id === detailId) return sumFlat[i];
   for (i = 0; i < fixtures.length; i++) if (fixtures[i].id === detailId) return fixtures[i];
   return null;
 }
@@ -928,8 +1089,10 @@ window.addEventListener('popstate', function (e) {
 function render() {
   var el = $('list'), n = 0, i, pv0 = lastView;
   lastView = view; syncHist();
-  var es = evSel();
-  for (i = 0; i < es.length; i++) if (isLive(es[i])) n++;
+  var es = evSel(), lvIds = {}, lk;
+  for (i = 0; i < es.length; i++) if (isLive(es[i])) lvIds[es[i].id] = 1;
+  for (i = 0; i < sumFlat.length; i++) if (isLive(sumFlat[i])) lvIds[sumFlat[i].id] = 1;
+  for (lk in lvIds) if (Object.prototype.hasOwnProperty.call(lvIds, lk)) n++;
   $('live').innerHTML = (cachedOnly ? (failed ? 'Bağlantı yok' : 'Eski veri') : n ? '<span class="n">' + n + ' canlı</span>' : failed ? 'Bağlantı yok' : '<span class="lw">Canlı yok</span>') +
     (lastOk ? ' <b class="ts' + (failed ? ' old' : '') + '">' + (dayKey(lastOk) === dayKey(Date.now()) ? '' : dayLabel(lastOk) + ' ') + hhmm(lastOk) + '</b>' : '');
   var navs = $('nav').children;
@@ -943,7 +1106,7 @@ function render() {
   if (view === 'list' && tab === 4 && fav) { pb.style.display = 'block'; pb.textContent = '★ Oyuncular ve istatistikler (*)'; }
   else if (view === 'list' && tab === 2 && SEL.length > 1) { pb.style.display = 'block'; pb.textContent = LGNAME + ' • * ile değiştir'; }
   else pb.style.display = 'none';
-  $('ttl').textContent = view === 'detail' ? (dm ? lgName(dm.lg) : 'Maç detayı') : view === 'menu' ? 'Ayarlar' : (tab === 4 && fav ? fav.name : (tab === 2 ? (tblLive ? 'Canlı Puan' : LGNAME) : (SEL.length > 1 ? 'Canlı Skor' : LGNAME)));
+  $('ttl').textContent = view === 'detail' ? (dm ? lgName(dm.lg) : 'Maç detayı') : view === 'menu' ? 'Ayarlar' : (tab === 4 && fav ? fav.name : (tab === 0 ? 'Günün Özeti' : (tab === 2 ? (tblLive ? 'Canlı Puan' : LGNAME) : (SEL.length > 1 ? 'Canlı Skor' : LGNAME))));
   if (view === 'menu') {
     el.className = ''; el.innerHTML = menuHTML();
     var si = $('s' + mi);
@@ -953,7 +1116,7 @@ function render() {
   if (view === 'players') {
     var ptop = el.scrollTop; el.className = ''; $('ttl').textContent = fav ? fav.name : ''; el.innerHTML = playersHTML(); el.scrollTop = ptop; setKeys(); return;
   }
-  if (!loaded) { el.innerHTML = skeleton('Maçlar yükleniyor'); setKeys(); return; }
+  if (!loaded) { el.innerHTML = skeleton(tab === 0 ? 'Günün özeti yükleniyor' : 'Maçlar yükleniyor'); setKeys(); return; }
   var top = el.scrollTop;
   if (view !== 'detail') el.className = '';
   if (view === 'detail') { el.className = (animDetail && detail && !noMotion) ? 'an' : ''; el.innerHTML = detailHTML(); if (detail) animDetail = false; }
@@ -961,8 +1124,9 @@ function render() {
   else if (tab === 4 && !fav) { cur = []; el.innerHTML = '<div class="msg">Takımını seçmek için<br>Puan sekmesinde takıma gel<br>ve OK tuşuna bas.</div>'; setKeys(); return; }
   else {
     var keepId = !autoSel && curTab === tab && cur[sel] ? cur[sel].id : null; curTab = tab;
-    cur = (tab === 4 ? evSel().filter(isFavM) : tab === 3 ? evSel().filter(function (m) { return m.state === 'pre' && m.t > Date.now() - 3 * 36e5; }) : evSel().filter(function (m) { return tab === 0 ? (isLive(m) || dayKey(m.t) === dayKey(Date.now())) : m.state === 'post'; }))
-      .sort(function (a, b) { var la = lgIdx(a.lg), lb = lgIdx(b.lg), sd = tab === 0 ? secOf(a) - secOf(b) : 0; if (sd) return sd; if (tab !== 4 && la !== lb) return la - lb; return (tab === 0 || tab === 3 || tab === 4) ? a.t - b.t : b.t - a.t; });
+    if (tab === 0) cur = sumFlat.slice();
+    else cur = (tab === 4 ? evSel().filter(isFavM) : tab === 3 ? evSel().filter(function (m) { return m.state === 'pre' && m.t > Date.now() - 3 * 36e5; }) : evSel().filter(function (m) { return m.state === 'post'; }))
+      .sort(function (a, b) { var la = lgIdx(a.lg), lb = lgIdx(b.lg); if (tab !== 4 && la !== lb) return la - lb; return (tab === 3 || tab === 4) ? a.t - b.t : b.t - a.t; });
     if (keepId) for (i = 0; i < cur.length; i++) if (cur[i].id === keepId) sel = i;
     if (tab === 4 && autoSel && cur.length) {
       var k4 = -1, q4;
@@ -983,9 +1147,15 @@ function render() {
     if (scrollToday) {
       var rr = $('r' + sel);
       if (rr) {
-        var pv = rr.previousSibling;
-        while (pv && !/(^| )day( |$)/.test(pv.className || '')) pv = pv.previousSibling;
-        el.scrollTop = Math.max(0, pv && pv.nextSibling ? topIn(pv.nextSibling) - 20 - (grouped() ? 19 : 0) : topIn(rr) - headOff());
+        if (tab === 0) {
+          // Günün Özeti: seçili maçın lig başlığını en üste getir (yapışkan başlık)
+          var gg = rr.parentNode, hh0 = gg && gg.getElementsByClassName ? gg.getElementsByClassName('slgh')[0] : null;
+          el.scrollTop = Math.max(0, hh0 ? topIn(hh0) : topIn(rr) - 30);
+        } else {
+          var pv = rr.previousSibling;
+          while (pv && !/(^| )day( |$)/.test(pv.className || '')) pv = pv.previousSibling;
+          el.scrollTop = Math.max(0, pv && pv.nextSibling ? topIn(pv.nextSibling) - 20 - (grouped() ? 19 : 0) : topIn(rr) - headOff());
+        }
       }
       scrollToday = false;
     } else {
@@ -999,7 +1169,7 @@ function render() {
   setKeys();
 }
 function topIn(r) { var el = $('list'); return r.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop; }
-function headOff() { return grouped() ? 39 : 20; }
+function headOff() { return tab === 0 && view === 'list' ? 30 : (grouped() ? 39 : 20); }
 function scrollSel(keep) {
   var el = $('list'), idx = tab === 2 ? tsel : sel, r = $((tab === 2 ? 'q' : 'r') + idx);
   if (!r) return;
@@ -1207,6 +1377,7 @@ function tick() {
   var doLg = needFull || cycle % 3 === 0;
   if (needFull) needFull = false;
   var jobs = [loadMatches(doLg)];
+  if (tab === 0) { var sf0 = sumForce; sumForce = false; jobs.push(loadSummary(sf0)); }
   var anyLv = false, qi;
   for (qi = 0; qi < events.length; qi++) if (isLive(events[qi]) && SEL.indexOf(events[qi].lg) > -1) anyLv = true;
   if (cycle % 8 === 0 || tab === 2 || anyLv || !offTable.length) jobs.push(loadTable().catch(function () {}));
@@ -1221,6 +1392,7 @@ function tick() {
     render();
     var live = false, i;
     for (i = 0; i < events.length; i++) if (isLive(events[i])) live = true;
+    for (i = 0; i < sumFlat.length; i++) if (isLive(sumFlat[i])) live = true;
     timer = setTimeout(tick, live ? 20000 : 60000);
   });
 }
@@ -1229,6 +1401,10 @@ function tick() {
 /* ---------- navigation ---------- */
 function setTab(n) {
   tab = (n + 5) % 5; sel = 0; autoSel = tab === 0 || tab === 4; $('list').scrollTop = 0;
+  if (tab === 0) {
+    var sf0 = sumForce, p0 = loadSummary(sf0);
+    if (sumBusy) { render(); p0.then(function () { if (view === 'list' && tab === 0) render(); }); return; }
+  }
   if (tab === 2 && !offTable.length) loadTable().then(render).catch(render);
   if ((tab === 3 || tab === 4) && !fxLoaded) loadFixtures().then(render).catch(function () { fxLoaded = true; render(); });
   render();
@@ -1250,7 +1426,7 @@ function move(d) {
   if (view === 'list') autoSel = false; // kullanıcı seçim yaptı, otomatik seçim dursun
   var el = $('list');
   if (view === 'players') { el.scrollTop += d * 60; return; }
-  if (view === 'menu') { var mx = mview === 'leagues' ? LEAGUES.length : 4; mi = Math.max(0, Math.min(mx - 1, mi + d)); render(); return; }
+  if (view === 'menu') { var mx = mview === 'leagues' ? LEAGUES.length : 5; mi = Math.max(0, Math.min(mx - 1, mi + d)); render(); return; }
   if (view === 'list' && tab === 2 && table.length) {
     var tn = tsel + d;
     if (tn < 0 || tn >= table.length) { el.scrollTop += d * 60; return; }
@@ -1264,7 +1440,9 @@ function move(d) {
   } else el.scrollTop += d * 60;
 }
 function refresh() {
-  if (view === 'players') { loadPlayers(true); return; } $('live').textContent = 'Yenileniyor'; tick(); }
+  if (view === 'players') { loadPlayers(true); return; }
+  if (tab === 0) sumForce = true;
+  $('live').textContent = 'Yenileniyor'; tick(); }
 
 function leftKey() { if (view === 'list') openMenu(); else if (view === 'menu') goBack(); else refresh(); }
 document.addEventListener('keydown', function (e) {
@@ -1306,7 +1484,7 @@ $('list').onclick = function (e) {
 
 fav = lsGet('sf_fav'); lastOk = lsGet('sf_ts') || 0;
 var set0 = lsGet('sf_set') || {};
-fs = set0.fs || 2; th = set0.th || 'd';
+fs = set0.fs || 2; th = set0.th || 'd'; oddsOn = set0.odds == null ? true : !!set0.odds;
 applySettings();
 var sel0 = (set0.sel && set0.sel.length ? set0.sel : [set0.lg || 'tur.1']).filter(function (c) { return lgAll(c) < 99; });
 SEL = sel0.length ? sel0 : ['tur.1']; sortSel();
