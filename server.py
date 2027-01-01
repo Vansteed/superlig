@@ -9,15 +9,15 @@ Uçlar:
   GET /healthz                                              -> {"status":"ok"} (uyanık tutma pingi)
 
 Veri yolu:
-  1) Önce doğrudan Sofascore denenir (curl_cffi, tarayıcı taklidi yok).
-     Sofascore veri merkezi IP'lerine 403 "challenge" verirse doğrudan deneme
-     DIRECT_COOLDOWN süresince atlanır.
-  2) Engelliyse istek Google Çeviri vekili (*.translate.goog) üzerinden çekilir;
+  1) Önce doğrudan Sofascore denenir (curl_cffi): sırayla api.sofascore.com ve
+     www.sofascore.com. Bir host 403 "challenge"/engel verirse yalnızca o host
+     DIRECT_COOLDOWN süresince atlanır, diğerine geçilir.
+  2) İkisi de engelliyse istek Google Çeviri vekili (*.translate.goog) üzerinden çekilir;
      vekil JSON ve görselleri aynen iletir. Aynı anda en fazla RELAY_WORKERS istek
      gider, 429 (hız sınırı) yanıtlarında kısa bekleyip yeniden denenir.
   3) Önbellekteki veri bayatlarsa istemciye hemen eski veri dönülür, tazeleme
      arka planda tek iş parçacığıyla yapılır (stale-while-revalidate).
-  Görseller her zaman img.sofascore.com'dan doğrudan çekilir.
+  Görseller önce doğrudan (img.sofascore.com, sonra api.sofascore.app), olmazsa vekil.
 
 Çalıştırma (yerel test):  python server.py   (port 7860)
 Üretim:                   gunicorn -w 1 --threads 8 --timeout 60 -b 0.0.0.0:$PORT server:app
@@ -40,6 +40,8 @@ from flask import Flask, Response, request, send_from_directory
 
 BASE_URL = "https://www.sofascore.com/api/v1"
 IMAGE_BASE_URL = "https://img.sofascore.com/api/v1"
+DIRECT_HOSTS = ("api.sofascore.com", "www.sofascore.com")  # JSON için doğrudan deneme sırası
+IMAGE_DIRECT_HOSTS = ("img.sofascore.com", "api.sofascore.app")  # görsel için doğrudan deneme sırası
 SAFE_PATH = re.compile(r"^[A-Za-z0-9_\-]+(?:/[A-Za-z0-9_\-]+)*$")
 IMAGE_KINDS = {"team", "player", "unique-tournament", "manager", "referee"}
 STALE_SECONDS = 6 * 3600
@@ -62,6 +64,9 @@ _cache: dict[str, tuple[float, object, int]] = {}
 _lock = threading.Lock()
 _refreshing: set[str] = set()
 _direct_until = {"json": 0.0, "img": 0.0}
+_host_cool = {h: 0.0 for h in DIRECT_HOSTS}  # JSON: host bazlı engel cooldown'u
+_img_cool = {h: 0.0 for h in IMAGE_DIRECT_HOSTS}
+_direct_state = {"json": "", "img": ""}  # son başarılı veri/görsel kaynağı (healthz için)
 _relay_pool = ThreadPoolExecutor(max_workers=RELAY_WORKERS, thread_name_prefix="relay")
 _bg_pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="refresh")
 _pace_lock = threading.Lock()
@@ -150,23 +155,48 @@ def _relay_fetch(url: str, params=None, timeout: float = 15.0):
     return last
 
 
+def _direct_ok(r) -> bool:
+    """Doğrudan yanıt kullanılabilir mi? (challenge/403/429/5xx veya HTML gövde → hayır)"""
+    if r is None or _challenged(r):
+        return False
+    if r.status_code in (403, 429) or r.status_code >= 500:
+        return False
+    if r.status_code == 200:
+        ct = (r.headers.get("content-type") or "").lower()
+        if "json" not in ct and (r.content or b"").lstrip()[:1] not in (b"{", b"["):
+            return False
+    return True
+
+
 def _upstream_get(url: str, params=None, timeout: float = 15.0, key: str = "json"):
-    """Sofascore'dan veri çek: önce doğrudan, engelliyse vekil üzerinden."""
+    """Sofascore'dan veri çek: önce doğrudan hostlar (api → www), engelliyse vekil üzerinden."""
+    global _direct_until
     last_exc = None
     if time.time() >= _direct_until[key]:
-        try:
-            r = creq.get(url, params=params, timeout=min(timeout, 12.0), headers=DIRECT_HEADERS)
-        except Exception as exc:
-            last_exc = exc
-            _direct_until[key] = time.time() + DIRECT_COOLDOWN
-        else:
-            if not _challenged(r):
-                _direct_until[key] = 0.0
+        tried = False
+        for host in DIRECT_HOSTS:
+            if time.time() < _host_cool[host]:
+                continue
+            tried = True
+            u = url.replace("https://www.sofascore.com/", "https://" + host + "/", 1)
+            try:
+                r = creq.get(u, params=params, timeout=min(timeout, 12.0), headers=DIRECT_HEADERS)
+            except Exception as exc:
+                last_exc = exc
+                _host_cool[host] = time.time() + DIRECT_COOLDOWN
+                continue
+            if _direct_ok(r):
+                _host_cool[host] = 0.0  # bu host çalışıyor
+                _direct_state[key] = host
                 return r
+            _host_cool[host] = time.time() + DIRECT_COOLDOWN
+        if tried:
             _direct_until[key] = time.time() + DIRECT_COOLDOWN
     fut = _relay_pool.submit(_relay_fetch, url, params, timeout)
     try:
-        return fut.result(timeout=45)
+        r = fut.result(timeout=45)
+        _direct_state[key] = "relay"
+        return r
     except Exception as exc:
         raise last_exc if last_exc is not None else exc
 
@@ -182,7 +212,7 @@ def _ttl(path: str) -> int:
         return 240
     if "/events/" in path:
         return 30
-    if path.endswith("/seasons") or "/standings/" in path or "/top-players/" in path:
+    if path.endswith("/seasons") or "/standings/" in path or "/top-players/" in path or "/attribute-overviews" in path:
         return 600
     if path.startswith("event/"):
         return 30
@@ -246,7 +276,7 @@ def _json_response(obj, status: int = 200, cache_control: str = "no-store") -> R
 
 @app.get("/healthz")
 def healthz():
-    return _json_response({"status": "ok", "time": int(time.time()), "v": 6})
+    return _json_response({"status": "ok", "time": int(time.time()), "v": 7, "json": _direct_state["json"], "img": _direct_state["img"]})
 
 
 @app.get("/favicon.ico")
@@ -347,33 +377,40 @@ def _image(kind: str, ident: int) -> Response:
         body, ctype = cached  # type: ignore[misc]
         return _respond(body, 200, ctype, "public, max-age=86400")
     url = f"{IMAGE_BASE_URL}/{kind}/{ident}/image"
+    img_headers = {
+        "Accept": "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
+        "Referer": "https://www.sofascore.com/",
+        "Origin": "https://www.sofascore.com",
+    }
     r = None
     if time.time() >= _direct_until["img"]:
-        try:
-            r = creq.get(
-                url,
-                timeout=15,
-                headers={
-                    "Accept": "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
-                    "Referer": "https://www.sofascore.com/",
-                    "Origin": "https://www.sofascore.com",
-                },
-            )
-        except Exception:
-            r = None
-        if r is None or r.status_code != 200 or not r.content or "image" not in (r.headers.get("content-type") or "").lower():
+        any_ok = False
+        for host in IMAGE_DIRECT_HOSTS:
+            if time.time() < _img_cool[host]:
+                continue
+            try:
+                rr = creq.get(f"https://{host}/api/v1/{kind}/{ident}/image", timeout=15, headers=img_headers)
+            except Exception:
+                rr = None
+            if rr is not None and rr.status_code == 200 and rr.content and "image" in (rr.headers.get("content-type") or "").lower():
+                _img_cool[host] = 0.0
+                _direct_state["img"] = host
+                r = rr
+                any_ok = True
+                break
+            _img_cool[host] = time.time() + 60.0
+        if not any_ok:
             _direct_until["img"] = time.time() + 60.0
-            r = None
-        else:
-            _direct_until["img"] = 0.0
     if r is None:
-        # Doğrudan img.sofascore.com çekilemediyse (bazı sunucu IP'leri engelleniyor)
+        # Doğrudan görsel hostları çekilemediyse (bazı sunucu IP'leri engelleniyor)
         # vekil üzerinden dene; vekil görselleri de aynen iletir.
         try:
             r = _relay_pool.submit(_relay_fetch, url, None, 15.0).result(timeout=45)
         except Exception:
             r = None
-        if r is not None and not (r.status_code == 200 and r.content and "image" in (r.headers.get("content-type") or "").lower()):
+        if r is not None and r.status_code == 200 and r.content and "image" in (r.headers.get("content-type") or "").lower():
+            _direct_state["img"] = "relay"
+        else:
             r = None
     if r is not None:
         ctype_raw = r.headers.get("content-type") or "image/png"
