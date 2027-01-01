@@ -249,10 +249,20 @@ def healthz():
     return _json_response({"status": "ok", "time": int(time.time()), "v": 6})
 
 
+_img_dbg = []
+
+
 @app.get("/__diagimg")
 def _diagimg():
     """Geçici teşhis: img.sofascore.com Render'dan hangi başlıklarla 200 dönüyor?"""
     out = []
+    _direct_until["img"] = 0.0
+    _img_dbg.clear()
+    t0 = time.time()
+    resp = _image("team", 3051)
+    out.append(["call_image", resp.status_code, resp.headers.get("Content-Type"), len(resp.get_data() or b""), round(time.time() - t0, 2)])
+    out.append(["img_dbg", list(_img_dbg), "until_left", round(max(0.0, _direct_until["img"] - time.time()), 1)])
+    _direct_until["img"] = 0.0
     tests = [
         ("plain", None, {}),
         ("direct_headers", None, dict(DIRECT_HEADERS)),
@@ -373,6 +383,7 @@ def _image(kind: str, ident: int) -> Response:
         body, ctype = cached  # type: ignore[misc]
         return _respond(body, 200, ctype, "public, max-age=86400")
     r = None
+    err = None
     if time.time() >= _direct_until["img"]:
         try:
             r = creq.get(
@@ -384,8 +395,14 @@ def _image(kind: str, ident: int) -> Response:
                     "Origin": "https://www.sofascore.com",
                 },
             )
-        except Exception:
+        except Exception as exc:
             r = None
+            err = str(exc)[:160]
+        try:
+            _img_dbg.append([kind, ident, None if r is None else r.status_code, None if r is None else r.headers.get("content-type"), None if r is None else len(r.content), err, round(time.time(), 1)])
+            del _img_dbg[:-20]
+        except Exception:
+            pass
         if r is None or r.status_code != 200 or not r.content:
             _direct_until["img"] = time.time() + 60.0
         else:
