@@ -136,7 +136,56 @@ def _json_response(obj, status: int = 200, cache_control: str = "no-store") -> R
 
 @app.get("/healthz")
 def healthz():
-    return _json_response({"status": "ok", "time": int(time.time())})
+    return _json_response({"status": "ok", "time": int(time.time()), "v": 2})
+
+
+@app.get("/__diag")
+def _diag():
+    """Geçici teşhis: hangi başlık/profil kombinasyonu Sofascore'dan 200 alıyor?"""
+    out = []
+    base = {"Origin": "https://www.sofascore.com", "Referer": "https://www.sofascore.com/", "Accept-Language": "tr-TR,tr;q=0.9,en;q=0.8"}
+    xrw = dict(base); xrw["X-Requested-With"] = "XMLHttpRequest"
+    xrw_only = {"X-Requested-With": "XMLHttpRequest"}
+    xrw_hex = dict(base); xrw_hex["X-Requested-With"] = "a1b2c3d4e5f60718"
+    sec = dict(xrw); sec.update({"Accept": "application/json, text/plain, */*", "sec-fetch-dest": "empty", "sec-fetch-mode": "cors", "sec-fetch-site": "same-origin"})
+    none_h = {}
+
+    def run(label, imp, headers, warm=False, img=False):
+        t0 = time.time()
+        try:
+            s = creq.Session(impersonate=imp, headers=headers)
+            if warm:
+                w = s.get("https://www.sofascore.com/", timeout=20)
+                try:
+                    ck = list(s.cookies.keys())
+                except Exception:
+                    ck = []
+                out.append([label + ":warm", w.status_code, len(w.content), ck, round(time.time() - t0, 2)])
+            url = (IMAGE_BASE_URL + "/team/3051/image") if img else (BASE_URL + "/team/3051")
+            r = s.get(url, timeout=20)
+            try:
+                ck2 = list(s.cookies.keys())
+            except Exception:
+                ck2 = []
+            out.append([label, r.status_code, r.content[:70].decode("utf-8", "replace"), ck2, round(time.time() - t0, 2)])
+        except Exception as e:
+            out.append([label, "ERR", str(e)[:100]])
+
+    run("A_plain_safari184", "safari184", base)
+    run("B_xrw_safari184", "safari184", xrw)
+    run("C_xrw_chrome", "chrome", xrw)
+    run("D_hex_safari184", "safari184", xrw_hex)
+    run("E_xrw_only_safari184", "safari184", xrw_only)
+    run("F_none_safari184", "safari184", none_h)
+    run("G_sec_safari184", "safari184", sec)
+    run("H_warm_plain_safari184", "safari184", base, warm=True)
+    run("I_warm_xrw_safari184", "safari184", xrw, warm=True)
+    run("J_warm_xrw_chrome", "chrome", xrw, warm=True)
+    run("K_img_plain", "safari184", base, img=True)
+    run("L_img_xrw", "safari184", xrw, img=True)
+    for imp in ("safari180", "safari170", "safari155", "chrome136", "chrome133a", "chrome131", "chrome124", "chrome120", "firefox135", "firefox160", "firefox", "edge101", "chrome_android", "safari_ios"):
+        run("P_xrw_" + imp, imp, xrw)
+    return _json_response({"diag": out})
 
 
 @app.get("/favicon.ico")
