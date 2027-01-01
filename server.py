@@ -215,6 +215,30 @@ def _diag():
     out = []
     url = "https://www.sofascore.com/api/v1/team/3051"
 
+    if request.args.get("t") == "tr2":
+        n = int(request.args.get("n", "12"))
+        gap = float(request.args.get("gap", "0.05"))
+        ids = [3051, 3061, 3052, 3053, 3054, 3055, 3056, 3057, 3058, 3059, 3060, 3063]
+        details = []
+        t0 = time.time()
+        for i in range(n):
+            u = "https://www-sofascore-com.translate.goog/api/v1/team/" + str(ids[i % len(ids)]) + "?n=" + str(i) + "&_x_tr_sl=auto&_x_tr_tl=en&_x_tr_hl=en&_=" + str(int(time.time() * 1000))
+            attempts = 0
+            code = None
+            for a in range(5):
+                attempts += 1
+                try:
+                    rr = creq.get(u, timeout=20, impersonate="chrome", headers={"Accept": "*/*"})
+                    code = rr.status_code
+                except Exception as e:
+                    code = "E"
+                if code != 429:
+                    break
+                time.sleep(0.6 + 0.3 * a)
+            details.append([code, attempts])
+            time.sleep(gap)
+        return _json_response({"tr2": details, "elapsed": round(time.time() - t0, 1)})
+
     def run(label, headers):
         t0 = time.time()
         try:
