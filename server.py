@@ -346,11 +346,12 @@ def _image(kind: str, ident: int) -> Response:
     if cached is not None and age < 86400:
         body, ctype = cached  # type: ignore[misc]
         return _respond(body, 200, ctype, "public, max-age=86400")
+    url = f"{IMAGE_BASE_URL}/{kind}/{ident}/image"
     r = None
     if time.time() >= _direct_until["img"]:
         try:
             r = creq.get(
-                f"{IMAGE_BASE_URL}/{kind}/{ident}/image",
+                url,
                 timeout=15,
                 headers={
                     "Accept": "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
@@ -360,17 +361,26 @@ def _image(kind: str, ident: int) -> Response:
             )
         except Exception:
             r = None
-        if r is None or r.status_code != 200 or not r.content:
+        if r is None or r.status_code != 200 or not r.content or "image" not in (r.headers.get("content-type") or "").lower():
             _direct_until["img"] = time.time() + 60.0
+            r = None
         else:
             _direct_until["img"] = 0.0
-    if r is not None and r.status_code == 200 and r.content:
+    if r is None:
+        # Doğrudan img.sofascore.com çekilemediyse (bazı sunucu IP'leri engelleniyor)
+        # vekil üzerinden dene; vekil görselleri de aynen iletir.
+        try:
+            r = _relay_pool.submit(_relay_fetch, url, None, 15.0).result(timeout=45)
+        except Exception:
+            r = None
+        if r is not None and not (r.status_code == 200 and r.content and "image" in (r.headers.get("content-type") or "").lower()):
+            r = None
+    if r is not None:
         ctype_raw = r.headers.get("content-type") or "image/png"
-        if "image" in ctype_raw.lower():
-            cached = (r.content, ctype_raw.split(";")[0])
-            _cache_set(key, cached, 86400)
-            body, ctype = cached  # type: ignore[misc]
-            return _respond(body, 200, ctype, "public, max-age=86400")
+        cached = (r.content, ctype_raw.split(";")[0])
+        _cache_set(key, cached, 86400)
+        body, ctype = cached  # type: ignore[misc]
+        return _respond(body, 200, ctype, "public, max-age=86400")
     if cached is not None:
         body, ctype = cached  # type: ignore[misc]
         return _respond(body, 200, ctype, "public, max-age=3600")
