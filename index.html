@@ -672,7 +672,7 @@ function parse(e, lg) {
 }
 function dlg(id) { var i; for (i = 0; i < events.length; i++) if (events[i].id === id) return events[i].lg || LG; return LG; }
 function secOf(m) { return isFavM(m) ? 0 : isLive(m) ? 1 : 2; } // Maçlar sekmesi: 0 Takımım, 1 Canlı, 2 ligler
-function grouped() { return SEL.length > 1 && (tab === 1 || tab === 3); }
+function grouped() { return SEL.length > 1 && tab === 3; } // Fikstür seçili liglere göre gruplu; Sonuçlar aktif ligi (LG) gösterir
 function applySettings() { $('app').className = 'f' + fs + (th === 'l' ? ' lt' : ''); }
 function saveSet() { lsSet('sf_set', {fs: fs, th: th, lg: LG, sel: SEL, odds: oddsOn ? 1 : 0}); }
 function lgMeta(c) { var i; for (i = 0; i < LEAGUES.length; i++) if (LEAGUES[i][0] === c) return LEAGUES[i]; return null; }
@@ -698,7 +698,10 @@ function commitSel() {
 }
 function cycleTableLeague() {
   if (SEL.length < 2) return;
-  LG = SEL[(SEL.indexOf(LG) + 1) % SEL.length]; saveSet(); applyTableLeague(); render();
+  LG = SEL[(SEL.indexOf(LG) + 1) % SEL.length]; saveSet(); applyTableLeague();
+  // Sonuçlar sekmesi de aktif ligi takip eder: lig değişince başa dön
+  if (view === 'list' && tab === 1) { sel = 0; autoSel = true; $('list').scrollTop = 0; }
+  render();
   loadTable().then(render, render);
 }
 function menuHTML() {
@@ -1329,9 +1332,9 @@ function render() {
   $('nav').style.display = view === 'list' || (dm && dm.state !== 'pre') ? 'flex' : 'none';
   var pb = $('pbar');
   if (view === 'list' && tab === 4 && fav) { pb.style.display = 'block'; pb.textContent = '★ Oyuncular ve istatistikler (*)'; }
-  else if (view === 'list' && tab === 2 && SEL.length > 1) { pb.style.display = 'block'; pb.textContent = LGNAME + ' • * ile değiştir'; }
+  else if (view === 'list' && (tab === 1 || tab === 2) && SEL.length > 1) { pb.style.display = 'block'; pb.textContent = LGNAME + ' • * ile değiştir'; }
   else pb.style.display = 'none';
-  $('ttl').textContent = view === 'detail' ? (dm ? lgName(dm.lg) : 'Maç detayı') : view === 'menu' ? 'Ayarlar' : (tab === 4 && fav ? fav.name : (tab === 0 ? 'Günün Özeti' : (tab === 2 ? (tblLive ? 'Canlı Puan' : LGNAME) : (SEL.length > 1 ? 'Canlı Skor' : LGNAME))));
+  $('ttl').textContent = view === 'detail' ? (dm ? lgName(dm.lg) : 'Maç detayı') : view === 'menu' ? 'Ayarlar' : (tab === 4 && fav ? fav.name : (tab === 0 ? 'Günün Özeti' : (tab === 1 ? LGNAME : (tab === 2 ? (tblLive ? 'Canlı Puan' : LGNAME) : (SEL.length > 1 ? 'Canlı Skor' : LGNAME)))));
   if (view === 'menu') {
     el.className = ''; el.innerHTML = menuHTML();
     var si = $('s' + mi);
@@ -1350,7 +1353,7 @@ function render() {
   else {
     var keepId = !autoSel && curTab === tab && cur[sel] ? cur[sel].id : null; curTab = tab;
     if (tab === 0) cur = sumFlat.slice();
-    else cur = (tab === 4 ? evSel().filter(isFavM) : tab === 3 ? evSel().filter(function (m) { return m.state === 'pre' && m.t > Date.now() - 3 * 36e5; }) : evSel().filter(function (m) { return m.state === 'post'; }))
+    else cur = (tab === 4 ? evSel().filter(isFavM) : tab === 3 ? evSel().filter(function (m) { return m.state === 'pre' && m.t > Date.now() - 3 * 36e5; }) : evSel().filter(function (m) { return m.state === 'post' && m.lg === LG; }))
       .sort(function (a, b) { var la = lgIdx(a.lg), lb = lgIdx(b.lg); if (tab !== 4 && la !== lb) return la - lb; return (tab === 3 || tab === 4) ? a.t - b.t : b.t - a.t; });
     if (keepId) for (i = 0; i < cur.length; i++) if (cur[i].id === keepId) sel = i;
     if (tab === 4 && autoSel && cur.length) {
@@ -1693,13 +1696,13 @@ document.addEventListener('keydown', function (e) {
   else if (k === '3' && view === 'list') setTab(2);
   else if (k === '4' && view === 'list') setTab(3);
   else if (k === '5' && view === 'list') setTab(4);
-  else if (k === '*' || k === 'Star') { if (view === 'list' && tab === 4 && fav) openPlayers(); else if (view === 'list' && tab === 2) cycleTableLeague(); }
+  else if (k === '*' || k === 'Star') { if (view === 'list' && tab === 4 && fav) openPlayers(); else if (view === 'list' && (tab === 1 || tab === 2)) cycleTableLeague(); }
   else used = false;
   if (used) e.preventDefault();
 });
 /* dokunmatik / fare */
 $('kl').onclick = leftKey;
-$('pbar').onclick = function () { if (tab === 2) cycleTableLeague(); else openPlayers(); };
+$('pbar').onclick = function () { if (tab === 1 || tab === 2) cycleTableLeague(); else openPlayers(); };
 $('kc').onclick = function () { if (view === 'list') { if (tab === 2) favFromTable(); else openDetail(); } else if (view === 'menu') menuSelect(); };
 $('kr').onclick = function () { if (depth()) goBack(); else history.back(); };
 $('nav').onclick = function (e) { var i = Array.prototype.indexOf.call($('nav').children, e.target); if (i > -1) { if (view === 'list') setTab(i); else if (view === 'detail') setDtab(i); } };
