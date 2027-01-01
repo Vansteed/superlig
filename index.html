@@ -1880,7 +1880,7 @@ var netBase = '', netDownUntil = 0, NET_COOL = 5 * 60e3;
 function fetchSofa(path) {
   var now = Date.now(), bases = [], k0 = 0, i;
   if (!(netDownUntil > now && netBase !== 'd')) bases.push({id: 'd', url: SOFA_DIRECT + path, ms: 9000});
-  bases.push({id: 's', url: '/sofa/' + path, ms: 15000}, {id: 'l', url: SOFA_LOCAL + 'proxy/' + path, ms: 15000});
+  bases.push({id: 's', url: '/sofa/' + path, ms: 25000}, {id: 'l', url: SOFA_LOCAL + 'proxy/' + path, ms: 15000});
   for (i = 0; i < bases.length; i++) if (bases[i].id === netBase) k0 = i;
   if (k0 > 0) bases = [bases[k0]].concat(bases.slice(0, k0), bases.slice(k0 + 1));
   function next(err) {

@@ -47,6 +47,7 @@ MAX_CACHE_ENTRIES = 800
 DIRECT_COOLDOWN = 300.0  # doğrudan Sofascore engellenirse bu kadar saniye tekrar deneme
 RELAY_WORKERS = 3  # aynı anda vekile giden en fazla istek (fazlası 429 yiyor)
 RELAY_TRIES = 6  # 429 (hız sınırı) bazen birkaç saniye sürer; toplamda ~8 sn bekleyip yeniden dene
+RELAY_INTERVAL = 0.55  # vekile istek başlatmaları arasında en az bu kadar sn (IP başına ~2 istek/sn sınırı)
 DIRECT_HEADERS = {
     "Accept": "application/json, text/plain, */*",
     "Referer": "https://www.sofascore.com/",
@@ -63,6 +64,25 @@ _refreshing: set[str] = set()
 _direct_until = {"json": 0.0, "img": 0.0}
 _relay_pool = ThreadPoolExecutor(max_workers=RELAY_WORKERS, thread_name_prefix="relay")
 _bg_pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="refresh")
+_pace_lock = threading.Lock()
+_pace_next = 0.0
+
+
+def _pace_wait() -> None:
+    """Vekile giden istekleri IP başına izin verilen hızda başlat.
+
+    Google Çeviri vekili IP başına ~2 istek/sn'ye izin veriyor; kısa süreli yoğun
+    patlamalar (6+/sn) ise dakikalarca süren 429 cezasına yol açıyor. Bu yüzden
+    istek başlangıçlarını RELAY_INTERVAL aralıkla sıraya sokarız.
+    """
+    global _pace_next
+    with _pace_lock:
+        now = time.time()
+        slot = now if now >= _pace_next else _pace_next
+        _pace_next = slot + RELAY_INTERVAL
+    delay = slot - time.time()
+    if delay > 0:
+        time.sleep(delay)
 
 
 def _relay_session():
@@ -105,6 +125,7 @@ def _relay_fetch(url: str, params=None, timeout: float = 15.0):
     to = min(timeout, 15.0)
     last = None
     for attempt in range(RELAY_TRIES):
+        _pace_wait()
         try:
             r = _relay_session().get(tu, timeout=to)
         except Exception as exc:
@@ -228,6 +249,32 @@ def healthz():
     return _json_response({"status": "ok", "time": int(time.time()), "v": 6})
 
 
+@app.get("/__diagimg")
+def _diagimg():
+    """Geçici teşhis: img.sofascore.com Render'dan hangi başlıklarla 200 dönüyor?"""
+    out = []
+    tests = [
+        ("plain", None, {}),
+        ("direct_headers", None, dict(DIRECT_HEADERS)),
+        ("img_headers", None, {"Accept": "image/avif,image/webp,image/apng,image/*,*/*;q=0.8", "Referer": "https://www.sofascore.com/", "Origin": "https://www.sofascore.com"}),
+        ("chrome", "chrome", {}),
+        ("chrome_img_headers", "chrome", {"Accept": "image/avif,image/webp,image/apng,image/*,*/*;q=0.8", "Referer": "https://www.sofascore.com/"}),
+        ("www_img", None, dict(DIRECT_HEADERS)),
+    ]
+    for label, imp, hdr in tests:
+        url = "https://www.sofascore.com/api/v1/team/3051/image" if label == "www_img" else "https://img.sofascore.com/api/v1/team/3051/image"
+        t0 = time.time()
+        try:
+            kw = {"timeout": 15, "headers": hdr}
+            if imp:
+                kw["impersonate"] = imp
+            r = creq.get(url, **kw)
+            out.append([label, r.status_code, r.headers.get("server"), r.headers.get("content-type"), len(r.content), round(time.time() - t0, 2)])
+        except Exception as e:
+            out.append([label, "ERR", str(e)[:80], "", 0, round(time.time() - t0, 2)])
+    return _json_response({"img": out})
+
+
 @app.get("/favicon.ico")
 def favicon():
     return Response(status=204)
@@ -328,7 +375,15 @@ def _image(kind: str, ident: int) -> Response:
     r = None
     if time.time() >= _direct_until["img"]:
         try:
-            r = creq.get(f"{IMAGE_BASE_URL}/{kind}/{ident}/image", timeout=15)
+            r = creq.get(
+                f"{IMAGE_BASE_URL}/{kind}/{ident}/image",
+                timeout=15,
+                headers={
+                    "Accept": "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
+                    "Referer": "https://www.sofascore.com/",
+                    "Origin": "https://www.sofascore.com",
+                },
+            )
         except Exception:
             r = None
         if r is None or r.status_code != 200 or not r.content:
