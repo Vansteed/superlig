@@ -20,6 +20,7 @@ import os
 import re
 import threading
 import time
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from curl_cffi import requests as creq
 from flask import Flask, Response, request, send_from_directory
@@ -30,6 +31,7 @@ SAFE_PATH = re.compile(r"^[A-Za-z0-9_\-]+(?:/[A-Za-z0-9_\-]+)*$")
 IMAGE_KINDS = {"team", "player", "unique-tournament", "manager", "referee"}
 STALE_SECONDS = 6 * 3600
 MAX_CACHE_ENTRIES = 600
+DIRECT_COOLDOWN = 120.0  # doğrudan Sofascore erişimi engellenirse bu kadar saniye vekile git
 
 app = Flask(__name__)
 
@@ -40,6 +42,7 @@ _lock = threading.Lock()
 
 PROFILES = ["safari184", "safari180", "chrome", "chrome136", "chrome133a", "firefox135"]
 _profile = {"name": "safari184"}
+_direct = {"until": 0.0}  # doğrudan erişim challenge yediyse bu zamana kadar doğrudan denemeyi atla
 
 
 def _session(name: str):
@@ -59,26 +62,90 @@ def _session(name: str):
     return s
 
 
+def _relay_session():
+    """Google Çeviri vekili için oturum (JSON ve görselleri aynen iletir)."""
+    s = getattr(_tls, "relay", None)
+    if s is None:
+        s = creq.Session(
+            impersonate="chrome",
+            headers={"Accept": "*/*", "Accept-Language": "en-US,en;q=0.9"},
+        )
+        _tls.relay = s
+    return s
+
+
+def _translate_url(url: str, params=None) -> str:
+    """https://www.sofascore.com/api/v1/x -> https://www-sofascore-com.translate.goog/api/v1/x?_x_tr_..."""
+    sp = urlsplit(url)
+    host = sp.netloc.replace(".", "-") + ".translate.goog"
+    q = parse_qsl(sp.query, keep_blank_values=True)
+    if params:
+        q.extend(params.items())
+    q.extend(
+        [
+            ("_x_tr_sl", "auto"),
+            ("_x_tr_tl", "en"),
+            ("_x_tr_hl", "en"),
+            ("_", str(int(time.time() * 1000))),
+        ]
+    )
+    return urlunsplit(("https", host, sp.path, urlencode(q), ""))
+
+
+def _challenged(r) -> bool:
+    return r is not None and r.status_code == 403 and b"challenge" in (r.content or b"")[:200]
+
+
+def _relay_get(url: str, params=None, timeout: float = 25.0):
+    """Vekilden yanıt al. Sadece gerçek veri (JSON/görsel) veya kayıt yok (404) ise döndür."""
+    rel = _relay_session().get(_translate_url(url, params), timeout=timeout)
+    ct = (rel.headers.get("content-type") or "").lower()
+    if rel.status_code == 200 and "text/html" not in ct and rel.content:
+        return rel
+    if rel.status_code == 404 and "application/json" in ct:
+        return rel
+    return None
+
+
 def _get(url: str, params=None, timeout: float = 25.0):
-    """Sofascore'a istek at. 403 'challenge' gelirse farklı tarayıcı taklitlerini dener
-    (bazı sunucu IP'lerinde bir profil engellenirken diğeri geçebiliyor) ve çalışanı hatırlar."""
-    current = _profile["name"]
-    order = [current] + [p for p in PROFILES if p != current]
+    """Sofascore'dan veri çek.
+
+    1) Önce doğrudan dener; 403 'challenge' gelirse farklı tarayıcı taklitlerini dener.
+    2) Doğrudan erişim engelliyse (ör. veri merkezi IP'si) DIRECT_COOLDOWN süresince
+       doğrudan denemeyi bırakır ve aynı adresi Google Çeviri vekili üzerinden çeker.
+    """
     last = None
-    for name in order:
+    if time.time() >= _direct["until"]:
+        current = _profile["name"]
+        order = [current] + [p for p in PROFILES if p != current]
+        for name in order:
+            try:
+                r = _session(name).get(url, params=params, timeout=timeout)
+            except Exception as exc:
+                last = exc
+                continue
+            last = r
+            if not _challenged(r):
+                if name != current:
+                    _profile["name"] = name
+                return r
+        _direct["until"] = time.time() + DIRECT_COOLDOWN
+
+    for attempt in range(2):
         try:
-            r = _session(name).get(url, params=params, timeout=timeout)
+            rel = _relay_get(url, params, timeout=timeout)
         except Exception as exc:
-            last = exc
-            continue
-        last = r
-        challenged = r.status_code == 403 and b"challenge" in (r.content or b"")[:200]
-        if not challenged:
-            if name != current:
-                _profile["name"] = name
-            return r
+            rel = None
+            if last is None:
+                last = exc
+        if rel is not None:
+            return rel
+        if attempt == 0:
+            time.sleep(0.25)
     if isinstance(last, Exception):
         raise last
+    if last is None:
+        raise RuntimeError("Sofascore erişilemedi")
     return last
 
 
@@ -136,56 +203,57 @@ def _json_response(obj, status: int = 200, cache_control: str = "no-store") -> R
 
 @app.get("/healthz")
 def healthz():
-    return _json_response({"status": "ok", "time": int(time.time()), "v": 2})
+    return _json_response({"status": "ok", "time": int(time.time()), "v": 4})
 
 
 @app.get("/__diag")
 def _diag():
-    """Geçici teşhis: hangi başlık/profil kombinasyonu Sofascore'dan 200 alıyor?"""
-    out = []
-    base = {"Origin": "https://www.sofascore.com", "Referer": "https://www.sofascore.com/", "Accept-Language": "tr-TR,tr;q=0.9,en;q=0.8"}
-    xrw = dict(base); xrw["X-Requested-With"] = "XMLHttpRequest"
-    xrw_only = {"X-Requested-With": "XMLHttpRequest"}
-    xrw_hex = dict(base); xrw_hex["X-Requested-With"] = "a1b2c3d4e5f60718"
-    sec = dict(xrw); sec.update({"Accept": "application/json, text/plain, */*", "sec-fetch-dest": "empty", "sec-fetch-mode": "cors", "sec-fetch-site": "same-origin"})
-    none_h = {}
+    """Geçici teşhis: tarayıcı taklidi olmayan düz istek nginx'e mi gidiyor?"""
+    import urllib.request
 
-    def run(label, imp, headers, warm=False, img=False):
+    out = []
+    hdr = {"Accept": "application/json, text/plain, */*", "Referer": "https://www.sofascore.com/", "Origin": "https://www.sofascore.com"}
+
+    def probe(label, fn):
         t0 = time.time()
         try:
-            s = creq.Session(impersonate=imp, headers=headers)
-            if warm:
-                w = s.get("https://www.sofascore.com/", timeout=20)
-                try:
-                    ck = list(s.cookies.keys())
-                except Exception:
-                    ck = []
-                out.append([label + ":warm", w.status_code, len(w.content), ck, round(time.time() - t0, 2)])
-            url = (IMAGE_BASE_URL + "/team/3051/image") if img else (BASE_URL + "/team/3051")
-            r = s.get(url, timeout=20)
-            try:
-                ck2 = list(s.cookies.keys())
-            except Exception:
-                ck2 = []
-            out.append([label, r.status_code, r.content[:70].decode("utf-8", "replace"), ck2, round(time.time() - t0, 2)])
+            st, srv, ln, sample = fn()
+            out.append([label, st, srv, ln, sample, round(time.time() - t0, 2)])
         except Exception as e:
-            out.append([label, "ERR", str(e)[:100]])
+            out.append([label, "ERR", str(e)[:90], 0, "", round(time.time() - t0, 2)])
 
-    run("A_plain_safari184", "safari184", base)
-    run("B_xrw_safari184", "safari184", xrw)
-    run("C_xrw_chrome", "chrome", xrw)
-    run("D_hex_safari184", "safari184", xrw_hex)
-    run("E_xrw_only_safari184", "safari184", xrw_only)
-    run("F_none_safari184", "safari184", none_h)
-    run("G_sec_safari184", "safari184", sec)
-    run("H_warm_plain_safari184", "safari184", base, warm=True)
-    run("I_warm_xrw_safari184", "safari184", xrw, warm=True)
-    run("J_warm_xrw_chrome", "chrome", xrw, warm=True)
-    run("K_img_plain", "safari184", base, img=True)
-    run("L_img_xrw", "safari184", xrw, img=True)
-    for imp in ("safari180", "safari170", "safari155", "chrome136", "chrome133a", "chrome131", "chrome124", "chrome120", "firefox135", "firefox160", "firefox", "edge101", "chrome_android", "safari_ios"):
-        run("P_xrw_" + imp, imp, xrw)
-    return _json_response({"diag": out})
+    def plain(url):
+        r = creq.get(url, timeout=20, headers=hdr)
+        return r.status_code, r.headers.get("server"), len(r.content), r.content[:60].decode("utf-8", "replace")
+
+    def imp(url):
+        r = creq.get(url, timeout=20, impersonate="chrome", headers=hdr)
+        return r.status_code, r.headers.get("server"), len(r.content), r.content[:60].decode("utf-8", "replace")
+
+    def urllib_get(url):
+        req = urllib.request.Request(url, headers=hdr)
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            body = resp.read()
+            return resp.status, resp.headers.get("Server"), len(body), body[:60].decode("utf-8", "replace")
+
+    d = "2027-01-01"
+    tests = [
+        ("plain_api_team", "https://api.sofascore.com/api/v1/team/3051"),
+        ("plain_www_team", "https://www.sofascore.com/api/v1/team/3051"),
+        ("plain_api_feed", "https://api.sofascore.com/api/v1/sport/football/scheduled-tournaments/" + d + "/page/1"),
+        ("plain_www_feed", "https://www.sofascore.com/api/v1/sport/football/scheduled-tournaments/" + d + "/page/1"),
+        ("plain_api_odds", "https://api.sofascore.com/api/v1/sport/football/odds/1/" + d),
+        ("plain_api_events", "https://api.sofascore.com/api/v1/unique-tournament/17/scheduled-events/" + d),
+        ("plain_api_img", "https://api.sofascore.com/api/v1/team/3051/image"),
+        ("plain_imgsofa", "https://img.sofascore.com/api/v1/team/3051/image"),
+        ("imp_www_team", "https://www.sofascore.com/api/v1/team/3051"),
+    ]
+    for label, url in tests:
+        probe(label, lambda u=url: plain(u))
+    probe("urllib_api_team", lambda: urllib_get("https://api.sofascore.com/api/v1/team/3051"))
+    probe("urllib_www_feed", lambda: urllib_get("https://www.sofascore.com/api/v1/sport/football/scheduled-tournaments/" + d + "/page/1"))
+    probe("urllib_api_img", lambda: urllib_get("https://api.sofascore.com/api/v1/team/3051/image"))
+    return _json_response({"diag": out, "v": 4})
 
 
 @app.get("/favicon.ico")
