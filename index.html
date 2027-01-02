@@ -2105,7 +2105,6 @@ function detailHTML() {
 function setKeys() {
   var lbl = '';
   if (view === 'menu') lbl = 'Seç';
-  else if (view === 'detail') { if (cur.length > 1) lbl = (sel ? '4‹ ' : '') + (sel + 1) + '/' + cur.length + (sel < cur.length - 1 ? ' ›6' : ''); }
   else if (view === 'list') {
     if (tab === 2) { if (table.length && table[tsel]) lbl = fav && String(table[tsel].id) === fav.id ? 'Favori kaldır' : 'Takımım yap'; }
     else if (cur.length) lbl = 'Detay';
