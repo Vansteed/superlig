@@ -625,7 +625,7 @@ var $ = function (id) { return document.getElementById(id); };
 var offTable = [], prevRanks = null, offSig = '', liveBase = {}, tblLive = false, plData = null, plBusy = false, plDone = 0, plTotal = 0, plErr = '', goalIds = {}, animDetail = false, noMotion = false, fav = null, tsel = 0, seen = {}, cachedOnly = false, toastT, scrollToday = false, autoSel = true, tab = 0, view = 'list', events = [], fixtures = [], fxLoaded = false, table = [], cur = [], sel = 0;
 var lastErr = '', failed = false, loaded = false, cycle = 0, detailId = null, detail = null, detailErr = false, timer;
 // Günün Özeti (Sofascore "Tümü" akışı): ana ligler önem sırasına göre + 1X2 oranları
-var oddsOn = true, sumDate = '', sumLeagues = [], sumFlat = [], sumPos = {}, sumTs = 0, sumBusy = null, sumErr = '', sumOdds = {}, sumForce = false, SUMLG = {};
+var oddsOn = true, sumDate = '', sumLeagues = [], sumGroups = [], sumFlat = [], sumPos = {}, sumTs = 0, sumLiveTs = 0, sumBusy = null, sumErr = '', sumOdds = {}, sumForce = false, SUMLG = {}, sumLive = {}, sumLiveLg = {}, sumLiveKey = '';
 // Takımım: takım merkezi (puan durumu, form, sıradaki maç, kadro) + oyuncu profili
 var favData = null, favBusy = null, favLoadingId = '', favErr = '', favTs = 0, favForce = false;
 var plSel = 0, plRows = [], plScroll = 0, favPlayer = null;
@@ -1134,16 +1134,16 @@ function sofaState(ty) {
   return 'in';
 }
 function sofaClock(e) {
-  var ty = e.status && e.status.type, tm = e.time || {}, pl = tm.played, d;
-  if (ty === 'halftime') return 'DA';
+  var ty = e.status && e.status.type, d = (e.status && e.status.description) || '', tm = e.time || {}, pl, sec, init = +tm.initial || 0;
+  if (ty === 'halftime' || /half[ -]?time/i.test(d)) return 'DA';
   if (ty === 'inprogress' || ty === 'extraTime' || ty === 'penalties') {
-    if (pl == null && tm.currentPeriodStartTimestamp) pl = Math.max(0, Math.floor(Date.now() / 1000) - tm.currentPeriodStartTimestamp);
-    if (pl != null) { if (pl > 300) pl = Math.floor(pl / 60); return Math.max(1, Math.floor(pl)) + "'"; }
-    d = (e.status && e.status.description) || '';
+    // Sofascore canlı dakika: devre başından geçen süre + önceki devreler (time.initial; 2. yarı 2700 sn = 45 dk)
+    if (tm.currentPeriodStartTimestamp) pl = Math.floor(Date.now() / 1000) - tm.currentPeriodStartTimestamp + init;
+    else if (tm.played != null) { sec = +tm.played || 0; return Math.max(1, Math.floor(sec > 300 ? sec / 60 : sec)) + "'"; }
+    if (pl != null) return Math.max(1, Math.floor(pl / 60) + 1) + "'";
     if (/1st half/i.test(d)) return "1'"; if (/2nd half/i.test(d)) return "46'";
     if (/extra time/i.test(d)) return 'ET'; if (/penalt/i.test(d)) return 'PEN';
   }
-  d = (e.status && e.status.description) || '';
   return d ? d.slice(0, 10) : '';
 }
 function sofaColor(t) { var c = t && t.teamColors && t.teamColors.primary; return c ? String(c).replace('#', '').slice(0, 6) : ''; }
@@ -1346,24 +1346,54 @@ function sumLogo(L, z) {
   return '<span class="lgb" style="' + st + '">' + txt + '<img class="lg" src="' + esc(IMG_DIRECT + 'unique-tournament/' + L.id + '/image') + '" width="' + z + '" height="' + z + '" alt="" decoding="async" referrerpolicy="no-referrer" data-fb="' + esc(fb) + '" onerror="lgErr(this)"></span>';
 }
 function summaryHTML() {
-  if (!sumLeagues.length) {
+  if (!sumGroups.length) {
     if (sumErr === 'Bugün maç bulunamadı') return '<div class="msg">Bugün ana liglerde planlı maç görünmüyor.<br><small>0 tuşuyla yenile</small></div>';
     if (sumErr || failed) return '<div class="msg">Günün özeti alınamadı.<br>0 tuşuyla yenile.<br><small>' + esc(sumErr || lastErr) + '</small></div>';
     return '<div class="msg">' + dots('Günün özeti yükleniyor') + '</div>';
   }
   var out = '', i, j, L, ev;
-  for (i = 0; i < sumLeagues.length; i++) {
-    L = sumLeagues[i];
+  for (i = 0; i < sumGroups.length; i++) {
+    L = sumGroups[i];
     out += '<div class="lgrp g"><div class="slgh">' + sumLogo(L, 20) + '<span class="sinfo"><b>' + esc(L.name) + '</b>' + (L.country ? '<small>' + esc(L.country) + '</small>' : '') + '</span><span class="scnt">' + L.events.length + '</span></div>';
     for (j = 0; j < L.events.length; j++) { ev = L.events[j]; out += rowOf(ev, sumPos[ev.id] != null ? sumPos[ev.id] : 0); }
     out += '</div>';
   }
   return out;
 }
+/* Özet görünümü = günün fikstürü (sumLeagues) + canlı akıştaki ana lig maçları (sumLive).
+   Canlı maç günün listesinde varsa taze haliyle değiştirilir (skor, dakika, devre arası); yoksa
+   (ör. gece 00:00'ı geçen maç) lig grubuna eklenir; ligi bugünün akışında hiç yoksa grubu en öne konur. */
 function rebuildSumFlat() {
-  var flat = [], pos = {}, i, j, evs;
-  for (i = 0; i < sumLeagues.length; i++) { evs = sumLeagues[i].events; for (j = 0; j < evs.length; j++) { pos[evs[j].id] = flat.length; flat.push(evs[j]); } }
-  sumFlat = flat; sumPos = pos;
+  var groups = [], byCode = {}, extra = {}, ek = [], flat = [], pos = {}, i, j, L, g, ev, lv, id, seen = {};
+  function byT(a, b) { return a.t - b.t; }
+  for (i = 0; i < sumLeagues.length; i++) {
+    L = sumLeagues[i];
+    g = { code: L.code, id: L.id, name: L.name, country: L.country, color: L.color, tz: L.tz, events: [] };
+    for (j = 0; j < L.events.length; j++) {
+      ev = L.events[j]; id = ev.id;
+      if (sumLive[id]) { lv = sumLive[id]; if (!lv.od && ev.od) lv.od = ev.od; ev = lv; }
+      seen[id] = 1; g.events.push(ev);
+    }
+    g.events.sort(byT);
+    groups.push(g); byCode[g.code] = g;
+  }
+  for (id in sumLive) if (Object.prototype.hasOwnProperty.call(sumLive, id)) {
+    if (seen[id]) continue;
+    lv = sumLive[id]; g = byCode[lv.lg];
+    if (g) { g.events.push(lv); g.events.sort(byT); continue; }
+    g = extra[lv.lg];
+    if (!g) {
+      L = sumLiveLg[lv.lg] || {};
+      g = extra[lv.lg] = { code: lv.lg, id: L.id != null ? L.id : '', name: L.name || lgName(lv.lg), country: L.country || '', color: L.color || '', tz: 0, events: [] };
+      ek.push(g);
+    }
+    g.events.push(lv);
+  }
+  for (i = 0; i < ek.length; i++) ek[i].events.sort(byT);
+  ek.sort(function (a, b) { return lgAll(a.code) - lgAll(b.code); });
+  groups = ek.concat(groups);
+  for (i = 0; i < groups.length; i++) { L = groups[i]; for (j = 0; j < L.events.length; j++) { pos[L.events[j].id] = flat.length; flat.push(L.events[j]); } }
+  sumGroups = groups; sumFlat = flat; sumPos = pos;
 }
 function fetchFeedList(date) {
   var list = [], idx = {}, page = 1, tzKey = String(TZ_SEC);
@@ -1424,13 +1454,14 @@ function parseFeed(parts, odMap, date) {
 }
 function loadSummary(force) {
   if (sumBusy) return sumBusy;
-  var date = istDate(), now = Date.now(), i, liveLgs = [];
+  var date = istDate(), now = Date.now(), i, liveLgs = [], full = force === true || !sumLeagues.length || sumDate !== date || now - sumTs > ODDS_TTL;
   if (force === true) sumForce = false;
-  var needFull = force === true || !sumLeagues.length || sumDate !== date || now - sumTs > ODDS_TTL;
-  if (!needFull) for (i = 0; i < sumLeagues.length; i++) if (sumLeagues[i].events.some(isLive)) liveLgs.push(sumLeagues[i]);
-  if (!needFull && (!liveLgs.length || now - sumTs < 12000)) return Promise.resolve();
-  sumBusy = (needFull ? fullSummary(date) : refreshLiveSummary(liveLgs, date)).then(function () {
-    sumBusy = null; sumErr = ''; sumTs = Date.now();
+  if (!full) for (i = 0; i < sumLeagues.length; i++) if (sumLeagues[i].events.some(isLive)) liveLgs.push(sumLeagues[i]);
+  if (!full && (!liveLgs.length || now - sumLiveTs < 12000)) return Promise.resolve();
+  // Tam yenileme zamanı (sumTs) yalnızca tam yüklemede ilerler; canlı tazeleme onu sıfırlamaz.
+  // Böylece bir lig canlıyken yeni başlayan maçlar/ligler 5 dakikalık tam yenilemeyle yakalanır.
+  sumBusy = (full ? fullSummary(date) : refreshLiveSummary(liveLgs, date)).then(function () {
+    sumBusy = null; sumErr = ''; if (full) sumTs = Date.now(); else sumLiveTs = Date.now();
   }, function (e) {
     sumBusy = null; sumErr = String((e && e.message) || e || 'veri yok');
     console.error('Özet verisi alınamadı:', e);
@@ -2169,8 +2200,8 @@ function render() {
     if (tab === 0 && autoSel && cur.length) {
       var k0 = -1, q, tk = dayKey(Date.now());
       for (q = 0; q < cur.length; q++) if (isLive(cur[q]) && dayKey(cur[q].t) === tk) { k0 = q; break; }
+      if (k0 < 0) for (q = 0; q < cur.length; q++) if (isLive(cur[q])) { k0 = q; break; } // gece yarısını geçen canlı maç
       if (k0 < 0) for (q = 0; q < cur.length; q++) if (dayKey(cur[q].t) === tk) { k0 = q; break; }
-      if (k0 < 0) for (q = 0; q < cur.length; q++) if (isLive(cur[q])) { k0 = q; break; }
       if (k0 < 0) for (q = 0; q < cur.length; q++) if (cur[q].state === 'pre') { k0 = q; break; }
       sel = k0 < 0 ? cur.length - 1 : k0; scrollToday = true;
     }
@@ -2338,13 +2369,23 @@ function loadLeagueEvents() {
 }
 function loadLive() {
   return fetchSofa('sport/football/events/live').then(function (j) {
-    var ev = (j && j.events) || [], i, m, lg, id, liveIds = {}, dropped = false;
+    var ev = (j && j.events) || [], i, m, lg, id, liveIds = {}, dropped = false, T, ut, cat, nl = {}, nlg = {}, keys = [], key;
     for (i = 0; i < ev.length; i++) {
-      lg = lgOfUt(ev[i].tournament && ev[i].tournament.uniqueTournament && ev[i].tournament.uniqueTournament.id);
-      if (!lg || SEL.indexOf(lg) < 0) continue;
+      T = ev[i].tournament || {}; ut = T.uniqueTournament || {};
+      lg = lgOfUt(ut.id != null ? ut.id : T.id);
+      if (!lg) continue; // Özet yalnızca ana ligler (LEAGUES)
       try { m = parse(ev[i], lg); } catch (e) { continue; }
+      if (m.state !== 'in') continue;
+      nl[m.id] = m; keys.push(m.id);
+      if (!nlg[lg]) { cat = T.category || {}; nlg[lg] = { id: ut.id != null ? ut.id : T.id, name: ut.name || T.name || '', country: cat.name || '', color: String(ut.primaryColorHex || T.primaryColorHex || '').replace('#', '').slice(0, 6) }; }
+      if (SEL.indexOf(lg) < 0) continue;
       store[m.id] = m; liveIds[m.id] = 1;
     }
+    keys.sort(); key = keys.join(',');
+    sumLive = nl; sumLiveLg = nlg;
+    // Ana liglerdeki canlı maç listesi değiştiyse (maç başladı/bitti) Özet'in tam yenilenmesini iste
+    if (sumLiveKey !== key) { sumLiveKey = key; if (sumLeagues.length || sumGroups.length) sumForce = true; }
+    rebuildSumFlat();
     for (id in store) if (store.hasOwnProperty(id) && store[id].state === 'in' && SEL.indexOf(store[id].lg) > -1 && !liveIds[id]) {
       store[id].state = 'post'; store[id].clock = ''; dropped = true;
     }
